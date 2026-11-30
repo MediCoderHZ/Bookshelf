@@ -169,7 +169,7 @@ final class InterfaceLanguageTests: XCTestCase {
   }
 
   func testCachedTranslatorAndErrorDescriptionsFollowLanguageChoice() {
-    let translator = OpenLibraryTranslator()
+    let translator = JSONSearchTranslator(script: .openLibrary)
     withEnglish {
       XCTAssertEqual(translator.descriptor.targetDescription, "Search by title or ISBN · openlibrary.org")
       XCTAssertEqual(AutomaticBackupKind.manual.title, "Manual backup")

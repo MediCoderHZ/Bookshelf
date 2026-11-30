@@ -160,12 +160,13 @@ final class ArchitectureTests: XCTestCase {
     XCTAssertEqual(registry.capabilities(for: "douban-books"), [.web, .search])
     XCTAssertEqual(registry.capabilities(for: "goodreads-books"), [.web, .search])
     XCTAssertEqual(registry.capabilities(for: "open-library"), [.search])
+    XCTAssertEqual(registry.capabilities(for: "google-books"), [.search])
     XCTAssertEqual(registry.capabilities(for: "ris"), [])
     XCTAssertEqual(registry.capabilities(for: "csv"), [])
   }
 
   func testDuplicateTranslatorIDsAreRejected() throws {
-    XCTAssertThrowsError(try TranslatorRegistry(translators: [OpenLibraryTranslator(), OpenLibraryTranslator()]).validate())
+    XCTAssertThrowsError(try TranslatorRegistry(translators: [JSONSearchTranslator(script: .openLibrary), JSONSearchTranslator(script: .openLibrary)]).validate())
   }
 
   func testDisabledOpenLibraryAlsoRejectsCachedResults() async throws {
@@ -185,9 +186,9 @@ final class ArchitectureTests: XCTestCase {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
     defer { defaults.removePersistentDomain(forName: name); try? FileManager.default.removeItem(at: directory) }
     let store = TranslatorStore(directory: directory, defaults: defaults)
-    for id in ["open-library", "goodreads-books", "douban-books"] { store.setEnabled(false, for: id) }
+    for id in ["open-library", "google-books", "goodreads-books", "douban-books"] { store.setEnabled(false, for: id) }
     let reloaded = TranslatorStore(directory: directory, defaults: defaults)
-    for id in ["open-library", "goodreads-books", "douban-books"] {
+    for id in ["open-library", "google-books", "goodreads-books", "douban-books"] {
       XCTAssertFalse(reloaded.isEnabled(id)); XCTAssertTrue(reloaded.isBuiltin(id))
     }
     XCTAssertEqual(reloaded.registry.translators.count, 2)

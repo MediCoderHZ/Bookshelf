@@ -8,7 +8,9 @@ struct TranslatorScript: Sendable {
   static let douban = Self("douban-books")
   static let goodreads = Self("goodreads-books")
   static let openLibrary = Self("open-library")
-  static let bundled = [douban, goodreads, openLibrary]
+  static let googleBooks = Self("google-books")
+  static let apiSources = [openLibrary, googleBooks]
+  static let bundled = [douban, goodreads] + apiSources
 
   struct Header: Decodable {
     let translatorID, label, creator, version, targetDescription, search: String

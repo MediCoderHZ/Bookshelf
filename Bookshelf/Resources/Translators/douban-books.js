@@ -3,7 +3,7 @@
   "translatorID": "douban-books",
   "label": "豆瓣图书",
   "creator": "Bookshelf",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "priority": 100,
   "targetDescription": "book.douban.com 图书页面与 www.douban.com/search 图书搜索",
   "search": "https://www.douban.com/search?cat=1001&q={query}",
@@ -67,7 +67,7 @@ function doWeb(doc, url, kind) {
   const pages = Number(fields["页数"]?.match(/^[0-9]+/)?.[0]);
   return record({
     id: "douban:" + url.path, title, subtitle: fields["副标题"], authors: people(fields["作者"]),
-    publisher: fields["出版社"], publicationDate: fields["出版年"] || fields["出版日期"],
+    publisher: fields["出版社"], publicationDate: fields["出版时间"] || fields["出版日期"] || fields["出版年"],
     isbn10: isbn?.length === 10 ? isbn : null, isbn13: isbn?.length === 13 ? isbn : null,
     pageCount: Number.isSafeInteger(pages) && pages > 0 ? pages : null,
     translators: people(fields["译者"]), originalTitle: fields["原作名"], bookDescription: description || null

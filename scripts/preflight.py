@@ -82,7 +82,7 @@ try:
         check((app / "Contents/Resources/relaunch.sh").is_file(), "缺少自动重启组件")
         for name in ("manifest.json", "template.json"):
             check((app / "Contents/Resources/reading-notes.bookshelfplugin" / name).is_file(), f"阅读笔记插件缺少 {name}")
-        for name in ("douban-books", "goodreads-books", "open-library"):
+        for name in ("douban-books", "goodreads-books", "open-library", "google-books"):
             script = Path("Translators") / (name + ".js")
             source = ROOT / "Bookshelf/Resources" / script
             bundled = app / "Contents/Resources" / script

@@ -12,16 +12,28 @@ struct TranslatorSettingsView: View {
   @State private var pendingRule: TranslatorRule?
   @State private var removingRule: TranslatorRule?
   @State private var errorMessage: String?
+  @State private var editingGoogleKey = false
+  @State private var googleKey = ""
 
   var body: some View {
     Form {
       Section {
         ForEach(store.descriptors) { descriptor in
-          Toggle(descriptor.name, isOn: Binding(
-            get: { store.isEnabled(descriptor.id) },
-            set: { store.setEnabled($0, for: descriptor.id) }))
-            .toggleStyle(.switch)
-            .accessibilityIdentifier("translator.enabled.\(descriptor.id)")
+          LabeledContent(descriptor.name) {
+            if descriptor.id == TranslatorScript.googleBooks.id {
+              Button(L10n.tr("API 密钥…")) {
+                do {
+                  googleKey = try ServiceCredential.googleBooks.read() ?? ""
+                  editingGoogleKey = true
+                } catch { errorMessage = error.localizedDescription }
+              }
+            }
+            Toggle(descriptor.name, isOn: Binding(
+              get: { store.isEnabled(descriptor.id) },
+              set: { store.setEnabled($0, for: descriptor.id) }))
+              .toggleStyle(.switch).labelsHidden()
+              .accessibilityIdentifier("translator.enabled.\(descriptor.id)")
+          }
             .contextMenu {
               if let file = store.scriptFile(for: descriptor.id) {
                 Button(L10n.tr("在 Finder 中显示解析器文件")) {
@@ -42,6 +54,25 @@ struct TranslatorSettingsView: View {
       }
     }
     .formStyle(.grouped)
+    .sheet(isPresented: $editingGoogleKey, onDismiss: { googleKey = "" }) {
+      VStack(alignment: .leading, spacing: 14) {
+        Text(L10n.tr("Google Books API 密钥")).font(.headline)
+        SecureField(L10n.tr("留空使用公共配额"), text: $googleKey)
+        HStack {
+          Link(L10n.tr("获取 API 密钥"), destination: URL(string: "https://developers.google.com/books/docs/v1/using#APIKey")!)
+          Spacer()
+          Button(L10n.tr("取消")) { editingGoogleKey = false }.keyboardShortcut(.cancelAction)
+          Button(L10n.tr("保存")) {
+            let key = googleKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            do {
+              if key.isEmpty { try ServiceCredential.googleBooks.remove() }
+              else { try ServiceCredential.googleBooks.save(key) }
+              editingGoogleKey = false
+            } catch { editingGoogleKey = false; errorMessage = error.localizedDescription }
+          }.keyboardShortcut(.defaultAction)
+        }
+      }.padding(20).frame(width: 390)
+    }
     .frame(minWidth: 430, minHeight: 175)
     .onAppear { store.reload() }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.reload() }

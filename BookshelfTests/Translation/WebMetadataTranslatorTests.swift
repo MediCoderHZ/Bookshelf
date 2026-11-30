@@ -48,6 +48,22 @@ final class WebMetadataTranslatorTests: XCTestCase {
     XCTAssertTrue(result.authors.isEmpty)
     XCTAssertNil(result.isbn13)
     XCTAssertNil(result.pageCount)
+    XCTAssertNil(result.publicationDate)
+  }
+
+  func testPublicationTimeIsOfferedInMetadataReviewAndAppliedWithSourcePrecision() throws {
+    let result = try book("""
+      <h1>飞奔的物种</h1><div id="info">
+      <span class="pl">出版时间:</span> 2019-5<br/>
+      <span class="pl">ISBN:</span> 9787553678559<br/>
+      </div>
+      """)
+    let current = BookArchive(book: Book(title: result.title))
+    let proposal = MetadataUpdateProposal(current: current, incoming: BookArchive(metadata: result))
+    XCTAssertTrue(proposal.changedFields.contains(.publicationDate))
+    XCTAssertTrue(proposal.defaultSelection.contains(.publicationDate))
+    let updated = BookRecordMerge.applyingMetadata(proposal.incoming, to: current, fields: [.publicationDate])
+    XCTAssertEqual(updated.publicationDate, "2019-5")
   }
 
   func testHomepageDeduplicatesBookLinksAndRejectsOtherSites() throws {
@@ -141,6 +157,11 @@ final class WebMetadataTranslatorTests: XCTestCase {
     XCTAssertFalse(result.authors.isEmpty)
     XCTAssertEqual(result.publisher, "人民文学出版社")
     XCTAssertFalse(result.translators.isEmpty)
+    let edition = try await WebMetadataClient().extract(
+      "https://book.douban.com/subject/33461175/", registry: WebTranslatorRegistry())
+    guard case .book(let runawaySpecies) = edition.page else { return XCTFail("Expected book") }
+    XCTAssertEqual(runawaySpecies.isbn13, "9787553678559")
+    XCTAssertTrue(try XCTUnwrap(runawaySpecies.publicationDate).hasPrefix("2019"))
     let homepage = try await WebMetadataClient().extract("https://book.douban.com/", registry: WebTranslatorRegistry())
     guard case .choices(let books) = homepage.page else { return XCTFail("Expected homepage choices") }
     XCTAssertFalse(books.isEmpty)

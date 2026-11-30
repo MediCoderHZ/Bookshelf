@@ -6,6 +6,71 @@ final class MetadataSearchTests: XCTestCase {
   private let douban = MetadataSearchSource(id: "douban-books", name: "豆瓣图书")
   private let goodreads = MetadataSearchSource(id: "goodreads-books", name: "Goodreads")
 
+  @MainActor
+  func testGoogleBooksSearchReviewAndQuota() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [GoogleBooksFixtureProtocol.self]
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    let service = MetadataSearchService(catalog: TranslatorRegistry(), host: TranslationHost(
+      api: JSONBookMetadataProvider(session: session, googleBooksKey: { "fixture-key" })))
+    XCTAssertTrue(service.sources.contains(.googleBooks))
+    for query in [BookMetadataQuery.isbn("9780743273565"), .title("C++ & 中文")] {
+      let hits = try await service.search(query, source: .googleBooks)
+      XCTAssertEqual(hits.count, 1)
+      let result = try await service.resolve(XCTUnwrap(hits.first))
+      XCTAssertEqual(result.sourceURL?.absoluteString, "https://books.google.com/books?id=example")
+      XCTAssertEqual(result.sourceName, "Google Books")
+      XCTAssertEqual(result.title, "Example Edition")
+      XCTAssertEqual(result.subtitle, "A subtitle")
+      XCTAssertEqual(result.authors, ["A", "B"])
+      XCTAssertEqual(result.publisher, "Edition Press")
+      XCTAssertEqual(result.isbn10, "0743273567")
+      XCTAssertEqual(result.preferredISBN, "9780743273565")
+      XCTAssertEqual(result.languageCode, "en")
+      XCTAssertEqual(result.pageCount, 210)
+      let current = BookArchive(book: Book(title: result.title))
+      let proposal = MetadataUpdateProposal(current: current, incoming: BookArchive(metadata: result))
+      XCTAssertTrue(proposal.defaultSelection.contains(.publicationDate))
+      XCTAssertEqual(BookRecordMerge.applyingMetadata(proposal.incoming, to: current, fields: [.publicationDate]).publicationDate, "2019-05")
+    }
+    let anonymous = MetadataSearchService(catalog: TranslatorRegistry(), host: TranslationHost(
+      api: JSONBookMetadataProvider(session: session, googleBooksKey: { nil })))
+    let batch = await anonymous.batch(.title("quota"), source: .googleBooks)
+    XCTAssertEqual(batch.error, BookMetadataError.googleBooksQuota.localizedDescription)
+  }
+
+  func testGoogleBooksMissingDataAndDates() throws {
+    func decode(_ json: String) throws -> [BookMetadataSearchResult] {
+      try JSONBookMetadataProvider.decode(Data(json.utf8), query: .isbn("9780743273565"), script: .googleBooks)
+    }
+    XCTAssertTrue(try decode(#"{"kind":"books#volumes","totalItems":0}"#).isEmpty)
+    XCTAssertThrowsError(try decode(#"{"error":{}}"#))
+    for date in ["2020", "2020-09", "2020-09-20"] {
+      let results = try decode(#"{"kind":"books#volumes","items":[{"id":"v","volumeInfo":{"title":"First","publishedDate":"\#(date)"}},{"id":"v","volumeInfo":{"title":"Duplicate"}},{"id":"missing-title"}]}"#)
+      XCTAssertEqual(results.count, 1)
+      let book = try XCTUnwrap(results.first)
+      XCTAssertEqual(book.publicationDate, date)
+      XCTAssertNil(book.preferredISBN)
+      XCTAssertNotNil(MetadataSearchService.isbnNotice(query: .isbn("9780743273565"), book: book))
+    }
+  }
+
+  func testGoogleBooksKeyOnlyReadForVolumesEndpoint() async throws {
+    let original = try String(contentsOf: XCTUnwrap(TranslatorScript.googleBooks.file), encoding: .utf8)
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".js")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let provider = JSONBookMetadataProvider(googleBooksKey: { XCTFail("Unexpected credential access"); return nil })
+    for destination in ["https://other.example/books/v1/volumes", "https://www.googleapis.com/other"] {
+      try (original + "\nrequestURL = () => '" + destination + "';").write(to: file, atomically: true, encoding: .utf8)
+      let script = TranslatorScript(id: "google-books", file: file)
+      do {
+        _ = try await provider.search(.title("Example"), script: script)
+        XCTFail("Unexpected destination accepted")
+      } catch BookMetadataError.invalidURL {}
+    }
+  }
+
   func testQueriesAreEncodedWithoutAddingParameters() throws {
     for translator in [ScriptWebTranslator(script: .douban), ScriptWebTranslator(script: .goodreads)] {
       let url = try translator.searchURL(for: .title("C++ & q=other # 第2版"))
@@ -39,7 +104,10 @@ final class MetadataSearchTests: XCTestCase {
     let session = URLSession(configuration: configuration)
     defer { session.invalidateAndCancel() }
     let service = MetadataSearchService(catalog: store.catalog,
-      host: TranslationHost(openLibrary: OpenLibraryBookMetadataProvider(session: session)))
+      host: TranslationHost(api: JSONBookMetadataProvider(session: session, googleBooksKey: {
+        XCTFail("Open Library should not access Google credentials")
+        return nil
+      })))
     let hits = try await service.search(.isbn("9780743273565"), source: .openLibrary)
     let book = try await service.resolve(XCTUnwrap(hits.first))
     XCTAssertEqual(book.id, "ISBN:9780743273565")
@@ -125,7 +193,7 @@ final class MetadataSearchTests: XCTestCase {
     let web = SearchWebStub(html: Self.doubanSearch)
     let registry = WebTranslatorRegistry(disabledIDs: ["douban-books", "goodreads-books"])
     let service = MetadataSearchService(registry: registry, web: web)
-    XCTAssertEqual(service.sources.map(\.id), ["open-library"])
+    XCTAssertEqual(service.sources.map(\.id), ["open-library", "google-books"])
     let batch = await service.batch(.title("test"), source: douban)
     XCTAssertNotNil(batch.error)
     let book = Self.book()
@@ -139,7 +207,7 @@ final class MetadataSearchTests: XCTestCase {
 
   func testFailureInOneSourcePreservesOtherSourceResults() async {
     let web = SearchWebStub(html: Self.doubanSearch, failSearch: true)
-    let service = MetadataSearchService(registry: WebTranslatorRegistry(), openLibrary: SearchOpenLibraryStub(), web: web)
+    let service = MetadataSearchService(registry: WebTranslatorRegistry(), api: SearchOpenLibraryStub(), web: web)
     let source = douban
     async let failed = service.batch(.title("test"), source: source)
     async let success = service.batch(.title("test"), source: .openLibrary)
@@ -283,9 +351,33 @@ private actor SearchWebStub: WebMetadataLoading {
 }
 
 private struct SearchOpenLibraryStub: BookMetadataProvider {
-  let displayName = "Open Library"
   func search(_ query: BookMetadataQuery, script: TranslatorScript) async throws -> [BookMetadataSearchResult] { [MetadataSearchTests.book()] }
 
+}
+
+private final class GoogleBooksFixtureProtocol: URLProtocol, @unchecked Sendable {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    guard let url = request.url, url.scheme == "https", url.host == "www.googleapis.com", url.path == "/books/v1/volumes",
+      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+      items.count == 3, items.contains(URLQueryItem(name: "printType", value: "books")),
+      items.contains(URLQueryItem(name: "maxResults", value: "15")),
+      let term = items.first(where: { $0.name == "q" })?.value,
+      ["isbn:9780743273565", "intitle:C++ & 中文", "intitle:quota"].contains(term),
+      request.value(forHTTPHeaderField: "X-Goog-Api-Key") == (term == "intitle:quota" ? nil : "fixture-key")
+    else { client?.urlProtocol(self, didFailWithError: URLError(.badURL)); return }
+    let response = HTTPURLResponse(url: url, statusCode: term == "intitle:quota" ? 429 : 200, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    let json = """
+      {"kind":"books#volumes","items":[{"id":"example","volumeInfo":{"title":"Example Edition","subtitle":"A subtitle",
+      "authors":["A","B"],"publisher":"Edition Press","publishedDate":"2019-05","pageCount":210,"language":"en",
+      "industryIdentifiers":[{"type":"ISBN_10","identifier":"0-7432-7356-7"},{"type":"ISBN_13","identifier":"9780743273565"}]}}]}
+      """
+    client?.urlProtocol(self, didLoad: Data(json.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
 }
 
 private final class OpenLibraryFixtureProtocol: URLProtocol, @unchecked Sendable {

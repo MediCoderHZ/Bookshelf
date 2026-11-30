@@ -141,7 +141,7 @@ final class TranslatorSystemTests: XCTestCase {
     XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), broken)
     XCTAssertFalse(active.descriptors.contains { $0.id == "douban-books" })
     XCTAssertTrue(active.diagnostics.contains { $0.contains(file.lastPathComponent) })
-    XCTAssertEqual(Set(active.catalog.searchSources.map(\.id)), ["goodreads-books", "open-library"])
+    XCTAssertEqual(Set(active.catalog.searchSources.map(\.id)), ["goodreads-books", "open-library", "google-books"])
     try FileManager.default.removeItem(at: file)
     active.reload()
     XCTAssertTrue(active.diagnostics.isEmpty)

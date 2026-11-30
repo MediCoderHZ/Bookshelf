@@ -19,7 +19,7 @@ struct AIModelSettings: View {
           perform {
             let configuration = try AIModelConfiguration(base: base, model: model)
             let secret = key.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !secret.isEmpty { try AIModelCredential.save(secret, for: configuration.base) }
+            if !secret.isEmpty { try ServiceCredential.aiModel(configuration.base).save(secret) }
             UserDefaults.standard.set(configuration.base.absoluteString, forKey: AIModelConfiguration.baseKey)
             UserDefaults.standard.set(configuration.model, forKey: AIModelConfiguration.modelKey)
             key = ""
@@ -29,7 +29,7 @@ struct AIModelSettings: View {
         Button(L10n.tr("移除此服务的密钥")) {
           perform {
             let configuration = try AIModelConfiguration(base: base, model: model)
-            try AIModelCredential.remove(configuration.base)
+            try ServiceCredential.aiModel(configuration.base).remove()
             key = ""
             message = L10n.tr("密钥已移除。")
           }

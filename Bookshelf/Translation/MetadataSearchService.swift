@@ -3,6 +3,7 @@ import Foundation
 struct MetadataSearchSource: Identifiable, Hashable, Sendable {
   let id: String
   let name: String
+  static let googleBooks = Self(id: "google-books", name: "Google Books")
   static let openLibrary = Self(id: "open-library", name: "Open Library")
 }
 
@@ -27,10 +28,10 @@ struct MetadataSearchService: Sendable {
   private let engine: TranslationEngine
   var registry: WebTranslatorRegistry { engine.registry.webRegistry }
 
-  init(registry: WebTranslatorRegistry, openLibrary: any BookMetadataProvider = OpenLibraryBookMetadataProvider(),
+  init(registry: WebTranslatorRegistry, api: any BookMetadataProvider = JSONBookMetadataProvider(),
     web: any WebMetadataLoading = WebMetadataClient()) {
-    self.init(catalog: TranslatorRegistry(translators: registry.translators.map { $0 as any BookTranslator } + [OpenLibraryTranslator()],
-      disabledIDs: registry.disabledIDs), host: TranslationHost(web: web, openLibrary: openLibrary))
+    self.init(catalog: TranslatorRegistry(translators: registry.translators.map { $0 as any BookTranslator } + TranslatorScript.apiSources.map(JSONSearchTranslator.init),
+      disabledIDs: registry.disabledIDs), host: TranslationHost(web: web, api: api))
   }
   init(catalog: TranslatorRegistry, host: TranslationHost = TranslationHost()) {
     engine = TranslationEngine(registry: catalog, host: host)

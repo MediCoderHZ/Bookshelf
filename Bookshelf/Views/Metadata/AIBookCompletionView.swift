@@ -27,7 +27,7 @@ struct AIBookCompletionView: View {
     .task {
       do {
         let config = try AIModelConfiguration.saved()
-        let suggestion = try await AIModelClient.complete(draft, configuration: config, key: AIModelCredential.read(config.base))
+        let suggestion = try await AIModelClient.complete(draft, configuration: config, key: ServiceCredential.aiModel(config.base).read())
         try Task.checkCancellation()
         onSuggestion(suggestion)
         dismiss()

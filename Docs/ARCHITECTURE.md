@@ -55,9 +55,9 @@ AppState 属于单个主窗口，添加书籍快捷键路由到当前窗口。Un
 
 网页与搜索能力的位值参考 [Zotero translators](https://www.zotero.org/support/dev/translators)，分别为 Web 4 和 Search 8。本应用从协议实现推导能力，避免描述信息声称支持但实际未实现。
 
-内置注册：豆瓣和 Goodreads 为 Web + Search，Open Library 为 Search。设置中的「元信息解析器」统一显示能力并保存启停状态。停用同时影响运行入口和已缓存候选。
+内置注册：豆瓣和 Goodreads 为 Web + Search，Open Library 和 Google Books 为 Search。设置中的「元信息解析器」统一显示能力并保存启停状态。停用同时影响运行入口和已缓存候选。
 
-Resources/Translators 内的三个 JavaScript 文件是出厂版本。打开数据库后安装到其同级的 `translators/` 目录，搜索和提取使用该目录中的脚本快照。TranslatorScript 读取文件头并在 JavaScriptCore 中调用入口。网络由 TranslationHost 提供，支持替换为测试客户端；适配器没有 ModelContext。普通网页继续使用受验证的 JSON 规则，按目标、优先级、检测和提取执行。
+Resources/Translators 内的 JavaScript 文件是出厂版本。打开数据库后安装到其同级的 `translators/` 目录，搜索和提取使用该目录中的脚本快照。TranslatorScript 读取文件头并在 JavaScriptCore 中调用入口。网络由 TranslationHost 提供，支持替换为测试客户端；适配器没有 ModelContext。普通网页继续使用受验证的 JSON 规则，按目标、优先级、检测和提取执行。
 
 本项目不运行 Zotero JavaScript translator 或插件包。架构对照不代表 Zotero 文件格式、插件 API 或同步协议兼容。
 

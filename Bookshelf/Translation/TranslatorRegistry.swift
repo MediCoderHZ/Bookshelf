@@ -21,7 +21,7 @@ protocol SearchMetadataTranslator: BookTranslator {
 /// Host-provided I/O. Translators never receive a ModelContext or write the library.
 struct TranslationHost: Sendable {
   var web: any WebMetadataLoading = WebMetadataClient()
-  var openLibrary: any BookMetadataProvider = OpenLibraryBookMetadataProvider()
+  var api: any BookMetadataProvider = JSONBookMetadataProvider()
 }
 
 struct TranslatorRegistry: Sendable {
@@ -70,7 +70,7 @@ extension BuiltinTranslators {
   }
 
   static func translator(for script: TranslatorScript) -> any BookTranslator {
-    if script.id == TranslatorScript.openLibrary.id { return OpenLibraryTranslator(script: script) }
+    if TranslatorScript.apiSources.contains(where: { $0.id == script.id }) { return JSONSearchTranslator(script: script) }
     return ScriptWebTranslator(script: script)
   }
 }

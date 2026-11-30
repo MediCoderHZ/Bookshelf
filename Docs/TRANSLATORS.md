@@ -1,10 +1,10 @@
 # 元信息 Translator 系统
 
-本系统借鉴 [Zotero translator 的描述信息、target、detectWeb、doWeb 与优先级回退](https://www.zotero.org/support/dev/translators)，用于提取书籍元信息。内置的豆瓣、Goodreads 和 Open Library 各使用一个 JavaScript 文件。普通网站可通过导入 JSON 规则扩展。界面、网络和书籍保存不依赖具体网站。
+本系统借鉴 [Zotero translator 的描述信息、target、detectWeb、doWeb 与优先级回退](https://www.zotero.org/support/dev/translators)，用于提取书籍元信息。内置的豆瓣、Goodreads、Open Library 和 Google Books 各使用一个 JavaScript 文件。普通网站可通过导入 JSON 规则扩展。界面、网络和书籍保存不依赖具体网站。
 
 ## 网页解析与搜索
 
-`TranslatorRegistry` 是统一注册中心，`TranslationEngine` 负责派发；能力由协议实现推导。豆瓣和 Goodreads 实现 Web + Search，Open Library 实现 Search。`TranslatorStore.catalog` 包含全部能力；`registry` 是为既有网页代码保留的 Web 投影。
+`TranslatorRegistry` 是统一注册中心，`TranslationEngine` 负责派发；能力由协议实现推导。豆瓣和 Goodreads 实现 Web + Search，Open Library 和 Google Books 实现 Search。`TranslatorStore.catalog` 包含全部能力；`registry` 是为既有网页代码保留的 Web 投影。
 
 在「设置 → 文件与数据库 → 元信息解析器」中可以启用或停用来源。新增搜索适配器加入 `BuiltinTranslators.catalog`，网页适配器加入 `BuiltinTranslators.all` 后会自动注册。
 
@@ -67,15 +67,16 @@ XPath 必须返回节点集合，例如 `//h1`、`//meta[@name='isbn']/@content`
 
 ## 内置 JavaScript 解析器
 
-应用启动时把三个脚本安装到 当前数据库 `default.store` 旁的 `translators/` 文件夹。在元信息解析器窗口点击「打开解析器目录」可以同时看到三个文件和自定义 JSON 规则。保留脚本文件名与头部 ID，编辑后点击「重新加载」即可使用本机修改。下表链接指向随应用分发的默认源码。
+应用启动时把内置脚本安装到当前数据库 `default.store` 旁的 `translators/` 文件夹。在元信息解析器窗口点击「打开解析器目录」可以同时看到这些脚本和自定义 JSON 规则。保留脚本文件名与头部 ID，编辑后点击「重新加载」即可使用本机修改。下表链接指向随应用分发的默认源码。
 
 | 脚本 | 入口与用途 |
 | --- | --- |
 | [douban-books.js](../Bookshelf/Resources/Translators/douban-books.js) | `detectWeb` 识别详情与列表，`doWeb` 提取书目，`doSearch` 读取搜索结果 |
 | [goodreads-books.js](../Bookshelf/Resources/Translators/goodreads-books.js) | 同样的网页入口，从当前版本缓存、JSON-LD 或 HTML 提取字段 |
 | [open-library.js](../Bookshelf/Resources/Translators/open-library.js) | `requestURL` 生成书名或 ISBN 请求，`doSearch` 把 JSON 响应转换为书目 |
+| [google-books.js](../Bookshelf/Resources/Translators/google-books.js) | 按书名或 ISBN 查询 Google Books，按具体版本读取出版日期、ISBN 等书目字段。 |
 
-文件开头的注释含 JSON 元数据。`translatorID` 同时用于启停偏好和来源识别，更新时保留原值。`targets` 声明允许的网页域名、路径和查询参数，`search` 是供用户打开的搜索网址模板。网页入口收到只读的 `doc` 和规范化的网址信息。可通过 `doc.nodes` 和 `doc.first` 按 XPath 取节点，用 `doc.text`、`doc.attr`、`doc.lines` 或 `doc.raw` 读取内容。`detectWeb` 返回 `book`、`multiple` 或 `null`。Open Library 的搜索入口接收查询及原始 JSON 字符串。
+文件开头的注释含 JSON 元数据。`translatorID` 同时用于启停偏好和来源识别，更新时保留原值。`targets` 声明允许的网页域名、路径和查询参数，`search` 是供用户打开的搜索网址模板。网页入口收到只读的 `doc` 和规范化的网址信息。可通过 `doc.nodes` 和 `doc.first` 按 XPath 取节点，用 `doc.text`、`doc.attr`、`doc.lines` 或 `doc.raw` 读取内容。`detectWeb` 返回 `book`、`multiple` 或 `null`。Open Library 和 Google Books 的搜索入口接收查询及原始 JSON 字符串。
 
 主程序使用系统 JavaScriptCore 执行解析器目录中已加载的脚本，负责网络请求、网址校验和元信息预览。每次调用使用独立上下文，输入的 HTML 和 JSON 作为数据读取。第三方扩展入口继续接受 Bookshelf JSON 规则。Zotero 社区脚本使用的 `Zotero.Item`、`ZU` 和浏览器 DOM 属于另一套接口。
 
@@ -85,7 +86,7 @@ XPath 必须返回节点集合，例如 `//h1`、`//meta[@name='isbn']/@content`
 
 豆瓣使用 www.douban.com/search?cat=1001&q=… 的公开 HTML；搜索结果中的 link2 包装在本地解码，只接受 book.douban.com/subject/ 图书链接，不请求任意跳转目标。Goodreads 使用 /search?q=…&search_type=books，解析结果表格，忽略推荐区域。候选仅提供标题与页面摘要；选择后复用原详情 translator，避免将搜索页署名或作品首次出版年混入版本字段。每站首批最多 20 个候选，不自动翻页或批量下载详情。
 
-`MetadataSearchService` 统一三个来源，结果 ID 包含来源，部分失败不会清空其他站结果。Goodreads ISBN 查询若跳到详情，可直接预览已读取的结果。搜索特有的重定向最多 3 次，仅允许同主机 HTTPS 且仍匹配该 translator 的路径；登录、站外、降级或循环跳转失败。编辑查询、切换来源、停用解析器或关闭窗口会取消任务，并用请求标识丢弃过期结果。ISBN 缺失或不同会提示核对，不把查询号码伪装成页面提供的 ISBN。
+`MetadataSearchService` 统一各搜索来源，结果 ID 包含来源，部分失败不会清空其他站结果。Goodreads ISBN 查询若跳到详情，可直接预览已读取的结果。搜索特有的重定向最多 3 次，仅允许同主机 HTTPS 且仍匹配该 translator 的路径；登录、站外、降级或循环跳转失败。编辑查询、切换来源、停用解析器或关闭窗口会取消任务，并用请求标识丢弃过期结果。ISBN 缺失或不同会提示核对，不把查询号码伪装成页面提供的 ISBN。
 
 `BOOKSHELF_LIVE_SEARCH=1 swift test --filter MetadataSearchTests` 可显式验证两站的书名与 ISBN 查询到详情的完整链路。普通测试使用自制样本和可注入网络服务，覆盖部分失败、取消、启用状态、重定向边界、候选去重和版本核对。
 

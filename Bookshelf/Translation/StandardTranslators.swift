@@ -1,10 +1,10 @@
 import Foundation
 
-struct OpenLibraryTranslator: ScriptedSearchSource {
-  var script: TranslatorScript = .openLibrary
+struct JSONSearchTranslator: ScriptedSearchSource {
+  let script: TranslatorScript
   func doSearch(_ query: BookMetadataQuery, host: TranslationHost) async throws -> [MetadataSearchHit] {
     let source = MetadataSearchSource(id: descriptor.id, name: descriptor.name)
-    return try await host.openLibrary.search(query, script: script).map { MetadataSearchHit(source: source, candidate: nil, metadata: $0) }
+    return try await host.api.search(query, script: script).map { MetadataSearchHit(source: source, candidate: nil, metadata: $0) }
   }
   func resolve(_ hit: MetadataSearchHit, host: TranslationHost) async throws -> BookMetadataSearchResult {
     guard let metadata = hit.metadata else { throw WebMetadataError.noBook }

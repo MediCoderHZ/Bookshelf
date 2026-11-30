@@ -31,14 +31,22 @@ struct AIModelConfiguration {
   }
 }
 
-enum AIModelCredential {
-  private static func query(_ base: URL) -> [String: Any] {
-    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "io.github.medicoderhz.bookshelf.ai-model",
-      kSecAttrAccount as String: base.absoluteString]
+enum ServiceCredential: Sendable {
+  case aiModel(URL)
+  case googleBooks
+
+  private var query: [String: Any] {
+    let service: String, account: String
+    switch self {
+    case .aiModel(let base): (service, account) = ("ai-model", base.absoluteString)
+    case .googleBooks: (service, account) = ("google-books", "Books API")
+    }
+    return [kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "io.github.medicoderhz.bookshelf." + service, kSecAttrAccount as String: account]
   }
 
-  static func read(_ base: URL) throws -> String? {
-    var request = query(base)
+  func read() throws -> String? {
+    var request = query
     request[kSecReturnData as String] = true
     var result: CFTypeRef?
     let status = SecItemCopyMatching(request as CFDictionary, &result)
@@ -47,8 +55,8 @@ enum AIModelCredential {
     return (result as? Data).flatMap { String(data: $0, encoding: .utf8) }
   }
 
-  static func save(_ key: String, for base: URL) throws {
-    let request = query(base)
+  func save(_ key: String) throws {
+    let request = query
     let data = Data(key.utf8)
     let status = SecItemUpdate(request as CFDictionary, [kSecValueData as String: data] as CFDictionary)
     if status == errSecItemNotFound {
@@ -58,12 +66,12 @@ enum AIModelCredential {
     } else { try check(status) }
   }
 
-  static func remove(_ base: URL) throws {
-    let status = SecItemDelete(query(base) as CFDictionary)
+  func remove() throws {
+    let status = SecItemDelete(query as CFDictionary)
     if status != errSecItemNotFound { try check(status) }
   }
 
-  private static func check(_ status: OSStatus) throws {
+  private func check(_ status: OSStatus) throws {
     if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
   }
 }
