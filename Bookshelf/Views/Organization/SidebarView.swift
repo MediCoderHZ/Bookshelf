@@ -199,15 +199,17 @@ struct SidebarView: View {
     if target == .trash || target == .noteTrash {
       Button(L10n.tr("清空回收站…"), systemImage: "trash", role: .destructive, action: onEmptyTrash)
         .disabled(trashItemCount == 0)
-    } else {
+    } else if let target {
       collectionContextMenu(for: target)
+    } else {
+      newCollectionActions(parentID: selection?.manualFolderID)
     }
   }
 
   @ViewBuilder
-  private func collectionContextMenu(for target: LibrarySelection?) -> some View {
+  private func collectionContextMenu(for target: LibrarySelection) -> some View {
     if case .collection(let id) = target, let record = records.first(where: { $0.id == id }) {
-      newCollectionActions(for: .collection(id))
+      newCollectionActions(parentID: id)
       Button(L10n.tr("重命名"), systemImage: "pencil") { beginFolderRename(id) }
       Button(L10n.tr("删除文件夹"), systemImage: "trash", role: .destructive) { removingCollection = record }
     } else if case .smart(let id) = target, let collection = collections.first(where: { $0.id == id && $0.isSmart }) {
@@ -217,7 +219,7 @@ struct SidebarView: View {
         catch { errorMessage = error.localizedDescription }
       }
     } else {
-      newCollectionActions(for: target ?? selection)
+      if target.allowsFolderCreation { newCollectionActions(parentID: target.manualFolderID) }
       Divider()
       navigationDisplayActions
     }
@@ -236,16 +238,13 @@ struct SidebarView: View {
   }
 
   @ViewBuilder
-  private func newCollectionActions(for target: LibrarySelection?) -> some View {
-    if target?.allowsFolderCreation != false {
-      let parentID = target?.manualFolderID
-      Button(L10n.tr("新建文件夹"), systemImage: "folder.badge.plus") { beginFolderDraft(parentID: parentID) }
-      Button {
-        if let id = folderDraft?.id, !commitFolderDraft(id, false) { return }
-        closeCollectionSearch()
-        onNewSmart(parentID)
-      } label: { Label(L10n.tr("新建智能文件夹"), systemImage: "folder.badge.gearshape") }
-    }
+  private func newCollectionActions(parentID: UUID?) -> some View {
+    Button(L10n.tr("新建文件夹"), systemImage: "folder.badge.plus") { beginFolderDraft(parentID: parentID) }
+    Button {
+      if let id = folderDraft?.id, !commitFolderDraft(id, false) { return }
+      closeCollectionSearch()
+      onNewSmart(parentID)
+    } label: { Label(L10n.tr("新建智能文件夹"), systemImage: "folder.badge.gearshape") }
   }
 
   private func beginFolderDraft(parentID: UUID?) {
@@ -328,7 +327,7 @@ struct SidebarView: View {
   private var libraryHeader: some View {
     HStack(spacing: 0) {
       Menu {
-        newCollectionActions(for: selection)
+        newCollectionActions(parentID: selection?.manualFolderID)
       } label: {
         LibraryToolbarLabel(L10n.tr("新建文件夹菜单"), systemImage: "folder.badge.plus")
       }
