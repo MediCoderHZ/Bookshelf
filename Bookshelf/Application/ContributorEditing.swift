@@ -105,9 +105,10 @@ extension BookMetadataCommands {
     guard book.deletedAt == nil else { throw BookMetadataEditError.readOnly }
     let current = BookArchive(book: book)
     guard BookMetadataValue.read(field, from: current) == expected else { throw BookMetadataEditError.conflict }
-    let names = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var names = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
     guard names.allSatisfy({ !$0.isEmpty }) else { throw ContributorEditError.emptyName }
     guard names.allSatisfy({ $0.rangeOfCharacter(from: .newlines) == nil }) else { throw ContributorEditError.multilineName }
+    if field == .authors { names = try names.map(BookMetadataLint.authorName) }
     let role = field == .authors ? "author" : "translator"
     var changed = current
     changed.contributors.removeAll { $0.roleRaw == role }

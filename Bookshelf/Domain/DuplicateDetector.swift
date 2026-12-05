@@ -52,7 +52,7 @@ enum DuplicateDetector {
   ) -> DuplicateMatch? {
     let normalizedISBN = ISBN.identity(isbn)
     let normalizedTitle = MetadataNormalizer.normalizedTitle(title)
-    let normalizedAuthors = Set(authorNames.map(MetadataNormalizer.normalizedName))
+    let normalizedAuthors = Set(authorNames.map(authorKey).filter { !$0.isEmpty })
 
     for book in books where book.id != excludedBookID && book.deletedAt == nil {
       let candidateISBN = ISBN.identity(book.isbn13) ?? ISBN.identity(book.isbn10)
@@ -67,7 +67,7 @@ enum DuplicateDetector {
         normalizedTitle == MetadataNormalizer.normalizedTitle(book.title)
       else { continue }
 
-      let candidateAuthors = Set(book.authors.map { MetadataNormalizer.normalizedName($0.name) })
+      let candidateAuthors = Set(book.authors.map { authorKey($0.name) }.filter { !$0.isEmpty })
       if normalizedAuthors.isEmpty && candidateAuthors.isEmpty {
         return DuplicateMatch(book: book, reason: L10n.tr("书名与《\(book.title)》相同"))
       }
@@ -78,6 +78,10 @@ enum DuplicateDetector {
     }
 
     return nil
+  }
+
+  static func authorKey(_ name: String) -> String {
+    MetadataNormalizer.normalizedName(MetadataNormalizer.lintAuthorName(name))
   }
 
   static func duplicateIDs(in books: [Book]) -> Set<UUID> {
@@ -95,7 +99,7 @@ enum DuplicateDetector {
       if let isbn = isbns[index] { isbnIndex[isbn, default: []].append(index) }
       let title = MetadataNormalizer.normalizedTitle(book.title)
       guard !title.isEmpty else { continue }
-      let authors = Set(book.authors.map { MetadataNormalizer.normalizedName($0.name) }.filter { !$0.isEmpty })
+      let authors = Set(book.authors.map { authorKey($0.name) }.filter { !$0.isEmpty })
       if authors.isEmpty { titleIndex[TitleAuthorKey(title: title, author: nil), default: []].append(index) }
       for author in authors { titleIndex[TitleAuthorKey(title: title, author: author), default: []].append(index) }
     }

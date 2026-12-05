@@ -14,7 +14,7 @@ struct SidebarView: View {
   let tags: [Tag]
   let tagBookCounts: [UUID: Int]
   let duplicateCount: Int
-  let onNewSmart: () -> Void
+  let onNewSmart: (UUID?) -> Void
   let onEditSmart: (BookCollection) -> Void
   let onEmptyTrash: () -> Void
   @Query private var notes: [LibraryNote]
@@ -25,7 +25,6 @@ struct SidebarView: View {
   @State private var collectionSearchFocused = false
   @State private var collectionSearchCandidate: LibrarySelection?
   @State private var searchExpandedIDs = Set<UUID>()
-  @State private var collectionMoveRequest: CollectionMoveRequest?
   @State private var folderDraft: InlineFolderDraft?
   @State private var removingCollection: ManualCollectionRecord?
   @State private var tagRequest: TagEditorRequest?
@@ -39,7 +38,7 @@ struct SidebarView: View {
   private var trashItemCount: Int {
     books.filter { $0.deletedAt != nil }.count + notes.filter { NoteQueries.isTrashed(NoteRecord($0), books: books) }.count
   }
-  private var expandableCollectionIDs: Set<UUID> { Set(records.compactMap(\.parentID)) }
+  private var expandableCollectionIDs: Set<UUID> { Set(orderingItems.compactMap(\.parentID)) }
   private var collectionSearchTree: CollectionSearchTree {
     CollectionSearchTree(items: orderingItems + (folderDraft.flatMap { $0.isNew ? [$0.item] : nil } ?? []), query: collectionSearchText)
   }
@@ -76,13 +75,10 @@ struct SidebarView: View {
     .onChange(of: selection) { _, _ in
       expandSelectedAncestors()
     }
-    .onChange(of: records) { _, _ in
-      expandSelectedAncestors()
-    }
     .onChange(of: collectionSearchText) { _, _ in updateCollectionSearch() }
-    .onChange(of: orderingItems) { _, _ in updateCollectionSearch() }
-    .sheet(item: $collectionMoveRequest) { request in
-      CollectionMoveView(request: request) { selection = .collection($0) }
+    .onChange(of: orderingItems) { _, _ in
+      updateCollectionSearch()
+      expandSelectedAncestors()
     }
     .sheet(item: $tagRequest) { request in
       TagEditorView(source: request.source) { destinationID in
@@ -170,6 +166,10 @@ struct SidebarView: View {
       .accessibilityLabel(L10n.tr("书库导航"))
       .contextMenu(forSelectionType: LibrarySelection.self) { targets in
         navigationContextMenu(for: targets.first)
+      } primaryAction: { targets in
+        guard case .smart(let id) = targets.first, let smart = collections.first(where: { $0.id == id && $0.isSmart }) else { return }
+        if let draft = folderDraft, !commitFolderDraft(draft.id, false) { return }
+        onEditSmart(smart)
       }
       .onExitCommand {
         if let id = folderDraft?.id { cancelFolderDraft(id) } else { closeCollectionSearch() }
@@ -207,29 +207,23 @@ struct SidebarView: View {
   @ViewBuilder
   private func collectionContextMenu(for target: LibrarySelection?) -> some View {
     if case .collection(let id) = target, let record = records.first(where: { $0.id == id }) {
-      Button(L10n.tr("新建子文件夹"), systemImage: "folder.badge.plus") { beginFolderDraft(parentID: id) }
+      newCollectionActions(for: .collection(id))
       Button(L10n.tr("重命名"), systemImage: "pencil") { beginFolderRename(id) }
-      Button(L10n.tr("移动文件夹…"), systemImage: "folder") {
-        if let draft = folderDraft, !commitFolderDraft(draft.id, false) { return }
-        guard let current = records.first(where: { $0.id == id }) else { return }
-        collectionMoveRequest = CollectionMoveRequest(existing: current)
-      }
-      Button(L10n.tr("移除文件夹及子文件夹…"), systemImage: "trash", role: .destructive) { removingCollection = record }
-      Divider()
+      Button(L10n.tr("删除文件夹"), systemImage: "trash", role: .destructive) { removingCollection = record }
     } else if case .smart(let id) = target, let collection = collections.first(where: { $0.id == id && $0.isSmart }) {
       Button(L10n.tr("重命名"), systemImage: "pencil") { beginFolderRename(id) }
-      Button(L10n.tr("编辑规则"), systemImage: "slider.horizontal.3") {
-        if let draft = folderDraft, !commitFolderDraft(draft.id, false) { return }
-        onEditSmart(collection)
-      }
-      Button(L10n.tr("移除智能文件夹"), systemImage: "trash", role: .destructive) {
+      Button(L10n.tr("删除文件夹"), systemImage: "trash", role: .destructive) {
         do { try SmartCollectionService.remove(collection, context: modelContext, undoManager: undoManager) }
         catch { errorMessage = error.localizedDescription }
       }
+    } else {
+      newCollectionActions(for: target ?? selection)
       Divider()
+      navigationDisplayActions
     }
-    newCollectionActions
-    Divider()
+  }
+
+  @ViewBuilder private var navigationDisplayActions: some View {
     Button(L10n.tr("查找文件夹…"), systemImage: "magnifyingglass") { showsCollectionFinder = true }
       .disabled(collections.isEmpty)
     Button(L10n.tr("展开全部文件夹"), systemImage: "chevron.down") { expandedCollectionIDs = expandableCollectionIDs }
@@ -242,15 +236,19 @@ struct SidebarView: View {
   }
 
   @ViewBuilder
-  private var newCollectionActions: some View {
-    Button(L10n.tr("新建文件夹"), systemImage: "folder.badge.plus") { beginFolderDraft() }
-    Button {
-      if let id = folderDraft?.id, !commitFolderDraft(id, false) { return }
-      onNewSmart()
-    } label: { Label(L10n.tr("新建智能文件夹"), systemImage: "folder.badge.gearshape") }
+  private func newCollectionActions(for target: LibrarySelection?) -> some View {
+    if target?.allowsFolderCreation != false {
+      let parentID = target?.manualFolderID
+      Button(L10n.tr("新建文件夹"), systemImage: "folder.badge.plus") { beginFolderDraft(parentID: parentID) }
+      Button {
+        if let id = folderDraft?.id, !commitFolderDraft(id, false) { return }
+        closeCollectionSearch()
+        onNewSmart(parentID)
+      } label: { Label(L10n.tr("新建智能文件夹"), systemImage: "folder.badge.gearshape") }
+    }
   }
 
-  private func beginFolderDraft(parentID: UUID? = nil) {
+  private func beginFolderDraft(parentID: UUID?) {
     if let existing = folderDraft, !commitFolderDraft(existing.id, false) { return }
     closeCollectionSearch()
     if let parentID, !records.contains(where: { $0.id == parentID }) { return }
@@ -330,11 +328,12 @@ struct SidebarView: View {
   private var libraryHeader: some View {
     HStack(spacing: 0) {
       Menu {
-        newCollectionActions
+        newCollectionActions(for: selection)
       } label: {
         LibraryToolbarLabel(L10n.tr("新建文件夹菜单"), systemImage: "folder.badge.plus")
       }
       .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+      .disabled(selection?.allowsFolderCreation == false)
       .help(L10n.tr("新建文件夹或智能文件夹")).accessibilityLabel(L10n.tr("新建文件夹菜单"))
       if showsCollectionFinder {
         collectionSearchBar.padding(.leading, 8)
@@ -478,8 +477,12 @@ struct SidebarView: View {
 
   private func expandSelectedAncestors() {
     guard !isFilteringCollections else { return }
-    guard case .collection(let id) = selection else { return }
-    var parent = records.first { $0.id == id }?.parentID, visited = Set<UUID>()
+    let selectedID: UUID
+    switch selection {
+    case .collection(let id), .smart(let id): selectedID = id
+    default: return
+    }
+    var parent = orderingItems.first { $0.id == selectedID }?.parentID, visited = Set<UUID>()
     while let id = parent, visited.insert(id).inserted {
       expandedCollectionIDs.insert(id); parent = records.first { $0.id == id }?.parentID
     }

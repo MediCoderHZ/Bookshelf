@@ -19,7 +19,7 @@ struct CollectionOrderingItem: Equatable, Identifiable, Sendable {
       sortOrder: record.sortOrder, updatedAt: record.updatedAt)
   }
   init(_ record: SmartCollectionArchive) {
-    self.init(id: record.id, name: record.name, sortOrder: record.sortOrder, isSmart: true, updatedAt: record.updatedAt)
+    self.init(id: record.id, name: record.name, parentID: record.parentID, sortOrder: record.sortOrder, isSmart: true, updatedAt: record.updatedAt)
   }
   init(_ collection: BookCollection) {
     self.init(id: collection.id, name: collection.name, parentID: collection.parentID,
@@ -138,7 +138,6 @@ enum CollectionOrdering {
       parentID = target.parentID; anchorID = anchor
       if case .after = destination { after = true } else { after = false }
     }
-    if source.isSmart && parentID != nil { throw CollectionMoveError.smartHierarchy }
     var parent = parentID, visited: Set<UUID> = [id]
     while let current = parent {
       guard let ancestor = lookup[current], !ancestor.isSmart, visited.insert(current).inserted
@@ -171,11 +170,10 @@ enum CollectionOrdering {
 }
 
 enum CollectionMoveError: LocalizedError {
-  case invalidTarget, smartHierarchy, staleDrag
+  case invalidTarget, staleDrag
   var errorDescription: String? {
     switch self {
     case .invalidTarget: L10n.tr("无法移动到该位置：文件夹必须存在，且不能移入自己或自己的子文件夹。")
-    case .smartHierarchy: L10n.tr("智能文件夹只能在顶层调整顺序。")
     case .staleDrag: L10n.tr("文件夹已发生变化，请重新拖动。")
     }
   }

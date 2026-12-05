@@ -36,10 +36,22 @@ final class ArchitectureTests: XCTestCase {
     let notifier = LibraryNotifier.forContext(ctx)
     var counts: [Int] = []
     let token = notifier.observe { _ in counts.append((try? ctx.fetch(FetchDescriptor<Book>()).count) ?? -1) }
-    let draft = record()
+    var draft = record()
+    draft.publicationDate = "2026-13"
+    draft.contributors = [ContributorArchive(name: "(英) 亚历山大", roleRaw: "author", displayOrder: 0)]
+    let commands = LibraryCommands(context: ctx, undoManager: undo)
+    XCTAssertThrowsError(try commands.save(draft, expected: nil))
+    XCTAssertFalse(undo.canUndo)
+    XCTAssertTrue(counts.isEmpty)
+    draft.publicationDate = "2026/6/1"
     undo.beginUndoGrouping()
-    try LibraryCommands(context: ctx, undoManager: undo).save(draft, expected: nil)
+    try commands.save(draft, expected: nil)
     undo.endUndoGrouping()
+    let saved = try XCTUnwrap(ctx.fetch(FetchDescriptor<Book>()).first)
+    XCTAssertEqual(saved.publicationDate, "2026-06")
+    XCTAssertEqual(saved.authors.map(\.name), ["亚历山大"])
+    XCTAssertEqual(DuplicateDetector.firstMatch(title: draft.title, isbn: nil, authorNames: ["【英】亚历山大"],
+      excluding: nil, in: [saved])?.book.id, saved.id)
     XCTAssertEqual(counts, [1]); XCTAssertEqual(notifier.lastChange?.bookIDs, [draft.id])
     undo.undo(); XCTAssertEqual(counts, [1, 0])
     undo.redo(); XCTAssertEqual(counts, [1, 0, 1])

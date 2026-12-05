@@ -42,17 +42,17 @@ enum SmartCollectionService {
     let collections = try context.fetch(FetchDescriptor<BookCollection>()).filter { $0.isSmart && (ids == nil || ids!.contains($0.id)) }
     return try Dictionary(uniqueKeysWithValues: collections.map { ($0.id, try SmartCollectionArchive($0)) })
   }
-  static func save(name: String, query: AdvancedBookQuery, replacing expected: SmartCollectionArchive? = nil,
+  static func save(name: String, query: AdvancedBookQuery, replacing expected: SmartCollectionArchive? = nil, parentID: UUID? = nil,
     context: ModelContext, undoManager: UndoManager?) throws -> UUID {
-    var record = SmartCollectionArchive(name: name.trimmingCharacters(in: .whitespacesAndNewlines), query: query)
+    var record = SmartCollectionArchive(name: name.trimmingCharacters(in: .whitespacesAndNewlines), query: query, parentID: parentID)
     var before: [UUID: SmartCollectionArchive] = [:]
     if let expected {
       before = try snapshots(in: context, ids: [expected.id])
       guard before[expected.id] == expected else { throw LibraryOperationError.changedSincePreview }
       record.id = expected.id; record.createdAt = expected.createdAt
-      record.sortOrder = expected.sortOrder
+      record.parentID = expected.parentID; record.sortOrder = expected.sortOrder
     } else {
-      record.sortOrder = CollectionOrdering.nextOrder(in: try context.fetch(FetchDescriptor<BookCollection>()).map(CollectionOrderingItem.init), parentID: nil)
+      record.sortOrder = CollectionOrdering.nextOrder(in: try context.fetch(FetchDescriptor<BookCollection>()).map(CollectionOrderingItem.init), parentID: parentID)
     }
     try LibraryRepository.apply([], smartCollections: [record], into: context)
     LibraryServices.forContext(context).history.register(expected == nil ? L10n.tr("新建智能文件夹") : L10n.tr("编辑智能文件夹"), before: [:], after: [:],

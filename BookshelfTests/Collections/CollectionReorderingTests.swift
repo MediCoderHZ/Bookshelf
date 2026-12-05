@@ -70,7 +70,7 @@ final class CollectionReorderingTests: XCTestCase {
     XCTAssertNil(LibraryServices.forContext(ctx).history.errorMessage)
   }
 
-  func testCyclesMissingTargetsAndSmartHierarchyAreRejectedWithoutChanges() throws {
+  func testCyclesMissingTargetsAndSmartParentsAreRejectedWithoutChanges() throws {
     let db = try LibraryDatabase.open(inMemory: true), ctx = db.mainContext
     let a = try add("A", in: ctx), child = try add("Child", parent: a, in: ctx), smart = try addSmart(in: ctx)
     let before = try items(ctx), revision = LibraryNotifier.forContext(ctx).revision
@@ -78,9 +78,50 @@ final class CollectionReorderingTests: XCTestCase {
     for destination in [CollectionDropDestination.inside(a), .inside(child), .before(child), .after(child), .inside(smart), .inside(UUID()), .before(UUID())] {
       XCTAssertThrowsError(try commands.move(payload(a, ctx), to: destination))
     }
-    XCTAssertThrowsError(try commands.move(payload(smart, ctx), to: .inside(a)))
-    XCTAssertThrowsError(try commands.move(payload(smart, ctx), to: .before(child)))
+    XCTAssertThrowsError(try commands.move(payload(smart, ctx), to: .inside(smart)))
     XCTAssertEqual(try items(ctx), before); XCTAssertEqual(LibraryNotifier.forContext(ctx).revision, revision)
+  }
+
+  func testNestedSmartFolderCanMoveRenameAndUndoSubtreeDeletion() throws {
+    let db = try LibraryDatabase.open(inMemory: true), ctx = db.mainContext
+    let root = try add("A", in: ctx), child = try add("B", parent: root, in: ctx)
+    let query = AdvancedBookQuery(rules: [BookSearchRule(field: .title, comparison: .contains, value: "历史")])
+    let smart = try SmartCollectionService.save(name: "历史", query: query, parentID: root, context: ctx, undoManager: nil)
+    XCTAssertEqual(try order(ctx, parent: root), [child, smart])
+    let undo = UndoManager()
+    undo.groupsByEvent = false
+    let commands = CollectionCommands(context: ctx, undoManager: undo)
+    XCTAssertTrue(try grouped(undo) { try commands.move(payload(smart, ctx), to: .inside(child)) })
+    XCTAssertEqual(try order(ctx, parent: child), [smart])
+    undo.undo()
+    XCTAssertEqual(try order(ctx, parent: root), [child, smart])
+    undo.redo()
+    let nested = try XCTUnwrap(SmartCollectionService.snapshots(in: ctx)[smart])
+    XCTAssertEqual(nested.query, query)
+    _ = try SmartCollectionService.save(name: "改名", query: query, replacing: nested, context: ctx, undoManager: nil)
+    let renamed = try XCTUnwrap(SmartCollectionService.snapshots(in: ctx)[smart])
+    XCTAssertEqual(renamed.parentID, child)
+    try grouped(undo) { try commands.remove(XCTUnwrap(OrganizationStore.collections(in: ctx)[root])) }
+    XCTAssertTrue(try items(ctx).isEmpty)
+    undo.undo()
+    XCTAssertEqual(try SmartCollectionService.snapshots(in: ctx)[smart], renamed)
+    undo.redo()
+    XCTAssertTrue(try items(ctx).isEmpty)
+  }
+
+  func testSmartBackupMapsItsParentWhenImportReusesALocalFolder() throws {
+    let db = try LibraryDatabase.open(inMemory: true), target = try LibraryDatabase.open(inMemory: true)
+    let ctx = db.mainContext, parent = try add("同名", in: ctx), smart = try addSmart(in: ctx)
+    try CollectionCommands(context: ctx, undoManager: nil).move(payload(smart, ctx), to: .inside(parent))
+    let data = try LibraryBackupService.exportData(from: ctx)
+    XCTAssertEqual(try LibraryBackupService.decode(data).schemaVersion, 12)
+    let existing = try add("同名", in: target.mainContext)
+    _ = try LibraryBackupService.importData(data, into: target.mainContext)
+    XCTAssertEqual(try order(target.mainContext, parent: existing), [smart])
+    let rulesOnly = try LibraryDatabase.open(inMemory: true)
+    let plan = try LibraryImportPlanner.prepare(data, context: rulesOnly.mainContext)
+    _ = try LibraryImportPlanner.apply(plan, choices: [:], context: rulesOnly.mainContext, undoManager: nil, includeOrganization: false)
+    XCTAssertEqual(try order(rulesOnly.mainContext), [smart])
   }
 
   func testForeignUnknownVersionAndStaleSourceCannotOverwriteNewState() throws {
@@ -144,7 +185,7 @@ final class CollectionReorderingTests: XCTestCase {
       let a = try add("A", in: ctx), b = try add("B", in: ctx), c = try add("C", in: ctx), smart = try addSmart(in: ctx)
       let commands = CollectionCommands(context: ctx, undoManager: nil)
       _ = try commands.move(payload(c, ctx), to: .inside(a))
-      _ = try commands.move(payload(smart, ctx), to: .before(a))
+      _ = try commands.move(payload(smart, ctx), to: .before(c))
       _ = try commands.move(payload(b, ctx), to: .inside(a))
       _ = try commands.move(payload(b, ctx), to: .before(c))
       expected = Dictionary(uniqueKeysWithValues: try items(ctx).map { ($0.id, $0.sortOrder) })

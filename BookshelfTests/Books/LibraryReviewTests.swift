@@ -234,6 +234,30 @@ final class LibraryReviewTests: XCTestCase {
     XCTAssertThrowsError(try draft.confirmed())
   }
 
+  func testSearchConfirmationFormatsAuthorsAndDateAndKeepsFailedInputEditable() throws {
+    let result = BookMetadataSearchResult(id: "edition", title: "样书", subtitle: nil,
+      authors: ["[中] 王文革", "（英） O’Connor"],
+      publisher: nil, publicationDate: "时间未知", isbn10: nil, isbn13: nil,
+      pageCount: nil, languageCode: nil, sourceName: "Catalog", translators: ["[中] 译者"], sourceURL: URL(string: "https://example.org/book"))
+    let draft = MetadataSearchDraft(source: result, bookType: .chineseTranslation)
+    XCTAssertThrowsError(try draft.confirmed())
+    XCTAssertEqual(draft.form.publicationDate, "时间未知")
+    draft.form.publicationDate = "2026年6月1日"
+    let confirmed = try draft.confirmed()
+    XCTAssertEqual(confirmed.publicationDate, "2026-06")
+    XCTAssertEqual(confirmed.contributors.map(\.name), ["王文革", "O’Connor", "[中] 译者"])
+    XCTAssertEqual(BookRecordMerge.origins(confirmed)["authors"]?.name, "Catalog")
+    XCTAssertEqual(BookRecordMerge.origins(confirmed)["publicationDate"]?.name, "手动编辑")
+    XCTAssertEqual(confirmed.metadataSourceLink?.url, result.sourceURL)
+    let first = try XCTUnwrap(draft.form.authors.rows.first)
+    draft.form.authors.update(first.id, name: "【英】")
+    XCTAssertThrowsError(try draft.confirmed())
+    draft.form.authors.update(first.id, name: "（英）J. K. Rowling")
+    let corrected = try draft.confirmed()
+    XCTAssertEqual(corrected.contributors.first?.name, "J. K. Rowling")
+    XCTAssertEqual(BookRecordMerge.origins(corrected)["authors"]?.name, "手动编辑")
+  }
+
   func testSearchFillsSuppliedFieldsAndPreservesBlankOrMissingValues() {
     var current = BookArchive(book: book("Same title"))
     current.publisher = "Current publisher"

@@ -4,6 +4,43 @@ import SwiftData
 @testable import Bookshelf
 
 final class MetadataNormalizerTests: XCTestCase {
+  func testAuthorLintStripsCatalogLabelsAndPreservesNamePunctuation() {
+    let examples = [
+      "[中] 王文革": "王文革",
+      "［美］【编著】 Gerlach, Peter A.": "Gerlach, Peter A.",
+      "Ursula [笔名] K. Le Guin": "Ursula K. Le Guin",
+      "王[注[旧版]]文革": "王文革",
+      "王文革[著]": "王文革",
+      "王文革 (笔名)": "王文革",
+      "（英）亚历山大": "亚历山大",
+      "(英) 亚历山大": "亚历山大",
+      "[著]（ 英国 ） 亚历山大 (L. G. Alexander)": "亚历山大 L. G. Alexander",
+      "（法）(美) 玛格丽特": "玛格丽特",
+      "王文革（中国）": "王文革",
+      "（筆名）王文革": "王文革",
+      "(英": "",
+      "（英）": "",
+      "王[未闭合": "王 未闭合",
+      "[中] 王[未闭合": "王 未闭合",
+      "[佚名]": "佚名",
+      "【英国】 J. K. Rowling": "J. K. Rowling",
+      "(爱尔兰) O’Connor": "O’Connor",
+      "（英籍）艾伦·麦克法兰": "艾伦·麦克法兰",
+      "英国：亚历山大": "亚历山大",
+      "英国，亚历山大": "亚历山大",
+      "国籍：英国：亚历山大": "亚历山大",
+      "（国籍：英／美） J. K. Rowling": "J. K. Rowling",
+      "王 英": "王 英",
+      "【美】 Jean-Luc Picard ★": "Jean-Luc Picard",
+      "英国研究中心": "英国研究中心",
+      " ": ""
+    ]
+    for (input, expected) in examples {
+      XCTAssertEqual(MetadataNormalizer.lintAuthorName(input), expected, input)
+      XCTAssertEqual(MetadataNormalizer.lintAuthorName(expected), expected, input)
+    }
+  }
+
   func testPublicationMonthFormatsAndPartialDates() {
     for text in ["2026-06", "2026-6", "2026-6-1", "2026/06/30", "2026.6", "2026年6月",
                  "２０２６年６月１日", "2026-06-01T23:59:59-08:00", "June 2026", "Jun 1, 2026", "1 Jun. 2026"] {
@@ -15,6 +52,15 @@ final class MetadataNormalizerTests: XCTestCase {
     }
     XCTAssertNil(PublicationDate.yearMonth("  "))
     XCTAssertNil(PublicationDate.yearMonth(nil))
+  }
+
+  func testPublicationLintRequiresARecognizableDateOrBlank() throws {
+    for invalid in ["2026-13", "约 2026 年", "2025-02-29", "31 Jun 2026", "时间未知"] {
+      XCTAssertThrowsError(try BookMetadataLint.publicationMonth(invalid), invalid)
+    }
+    XCTAssertEqual(try BookMetadataLint.publicationMonth("2024-02-29"), "2024-02")
+    XCTAssertEqual(try BookMetadataLint.publicationMonth("２０２６年"), "2026")
+    XCTAssertNil(try BookMetadataLint.publicationMonth(" "))
   }
 
   @MainActor

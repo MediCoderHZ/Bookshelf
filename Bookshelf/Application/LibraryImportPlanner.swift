@@ -131,7 +131,7 @@ enum LibraryImportPlanner {
     }
     // Prevent a fresh import from overwriting an update to the same target.
     guard Set(records.map(\.id)).count == records.count else { throw LibraryOperationError.invalidSelection }
-    let smart = try includeSmartCollections ? newSmartCollections(plan.smartCollections, context: context) : []
+    let smart = try includeSmartCollections ? newSmartCollections(plan.smartCollections, parentMap: organization.idMap, context: context) : []
     let notes = try OrganizationImport.notes(includeOrganization ? plan.notes : [],
       existingIDs: Set(OrganizationStore.notes(in: context).keys), bookMap: bookMap, collectionMap: organization.idMap)
     if !records.isEmpty || !smart.isEmpty || !organization.records.isEmpty || !notes.isEmpty {
@@ -152,10 +152,11 @@ enum LibraryImportPlanner {
       createdNoteCount: notes.count, skippedNoteCount: includeOrganization ? plan.notes.count - notes.count : 0)
   }
 
-  static func newSmartCollections(_ incoming: [SmartCollectionArchive], context: ModelContext) throws -> [SmartCollectionArchive] {
+  static func newSmartCollections(_ incoming: [SmartCollectionArchive], parentMap: [UUID: UUID], context: ModelContext) throws -> [SmartCollectionArchive] {
     let all = try context.fetch(FetchDescriptor<BookCollection>())
     var knownIDs = Set(all.filter(\.isSmart).map(\.id))
     var usedIDs = Set(all.map(\.id))
+    let localParents = Set(all.filter { !$0.isSmart }.map(\.id))
     var names = Set(all.filter(\.isSmart).map(\.normalizedName))
     var result: [SmartCollectionArchive] = []
     for var record in incoming {
@@ -164,6 +165,7 @@ enum LibraryImportPlanner {
       knownIDs.insert(record.id); names.insert(name)
       if usedIDs.contains(record.id) { record.id = UUID() }
       usedIDs.insert(record.id)
+      record.parentID = record.parentID.flatMap { parentMap[$0] ?? (localParents.contains($0) ? $0 : nil) }
       result.append(record)
     }
     return result

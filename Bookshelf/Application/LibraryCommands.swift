@@ -14,6 +14,7 @@ struct LibraryCommands {
     if let expected {
       guard expected.id == record.id, expected.deletedAt == nil else { throw LibraryOperationError.invalidSelection }
     }
+    try BookMetadataLint.formatForSave(&record)
     record.updatedAt = Date()
     record.contributors.sort { ($0.roleRaw, $0.displayOrder, $0.name) < ($1.roleRaw, $1.displayOrder, $1.name) }
     try commit(expected == nil ? L10n.tr("添加书籍") : L10n.tr("编辑书籍"), ids: [record.id],
@@ -24,14 +25,15 @@ struct LibraryCommands {
     }
   }
 
-  func update(_ books: [Book], name: String = L10n.tr("整理书籍"), change: (inout BookArchive) -> Void) throws {
+  func update(_ books: [Book], name: String = L10n.tr("整理书籍"), change: (inout BookArchive) throws -> Void) throws {
     guard books.allSatisfy({ $0.deletedAt == nil && $0.modelContext === context }) else {
       throw LibraryOperationError.invalidSelection
     }
     let before = LibraryHistory.snapshots(books)
     var records: [BookArchive] = []
     for original in before.values {
-      var record = original; change(&record)
+      var record = original
+      try change(&record)
       guard record.id == original.id else { throw LibraryOperationError.invalidSelection }
       if record != original { record.updatedAt = Date(); records.append(record) }
     }

@@ -63,10 +63,10 @@ enum ContributorRole: String, Codable, CaseIterable {
 enum PublicationDate {
   private static let locale = Locale(identifier: "en_US_POSIX")
   private static let formats: [NSRegularExpression] = [
-    #"(?<year>[0-9]{4})\s*[-/.]\s*(?<month>[0-9]{1,2})(?:\s*[-/.]\s*[0-9]{1,2}(?:T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?)?"#,
-    #"(?<year>[0-9]{4})\s*年\s*(?<month>[0-9]{1,2})\s*月(?:\s*[0-9]{1,2}\s*[日号])?"#,
-    #"(?<month>[A-Za-z]+)\.?(?:\s+[0-9]{1,2})?,?\s+(?<year>[0-9]{4})"#,
-    #"[0-9]{1,2}\s+(?<month>[A-Za-z]+)\.?,?\s+(?<year>[0-9]{4})"#
+    #"(?<year>[0-9]{4})\s*[-/.]\s*(?<month>[0-9]{1,2})(?:\s*[-/.]\s*(?<day>[0-9]{1,2})(?:T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?)?"#,
+    #"(?<year>[0-9]{4})\s*年\s*(?<month>[0-9]{1,2})\s*月(?:\s*(?<day>[0-9]{1,2})\s*[日号])?"#,
+    #"(?<month>[A-Za-z]+)\.?(?:\s+(?<day>[0-9]{1,2}))?,?\s+(?<year>[0-9]{4})"#,
+    #"(?<day>[0-9]{1,2})\s+(?<month>[A-Za-z]+)\.?,?\s+(?<year>[0-9]{4})"#
   ].map { try! NSRegularExpression(pattern: #"\A"# + $0 + #"\z"#) }
 
   private static let monthNumbers: [String: Int] = {
@@ -82,8 +82,12 @@ enum PublicationDate {
 
   static func yearMonth(_ raw: String?) -> String? {
     guard let text = raw?.nilIfBlank else { return nil }
+    return parsedYearMonth(text) ?? text
+  }
+
+  static func parsedYearMonth(_ text: String) -> String? {
     let input = text.folding(options: .widthInsensitive, locale: locale)
-    if let year = input.wholeMatch(of: /([0-9]{4})年?/) { return String(year.1) }
+    if let year = input.wholeMatch(of: /([0-9]{4})(?:\s*年)?/) { return String(year.1) }
     let range = NSRange(input.startIndex..., in: input)
     for format in formats {
       guard let match = format.firstMatch(in: input, range: range),
@@ -91,9 +95,13 @@ enum PublicationDate {
             let month = Range(match.range(withName: "month"), in: input) else { continue }
       let token = input[month]
       guard let number = Int(token) ?? monthNumbers[token.lowercased()], (1...12).contains(number) else { break }
+      if let day = Range(match.range(withName: "day"), in: input) {
+        let date = DateComponents(year: Int(input[year]), month: number, day: Int(input[day]))
+        guard date.isValidDate(in: Calendar(identifier: .gregorian)) else { return nil }
+      }
       return "\(input[year])-\(number < 10 ? "0" : "")\(number)"
     }
-    return text
+    return nil
   }
 }
 
@@ -134,6 +142,85 @@ enum ISBN {
 }
 
 enum MetadataNormalizer {
+  // Common country labels used in Chinese book credits, including historical names.
+  private static let authorRegionLabels: Set<String> = Set([
+    "中", "中国", "中國", "英", "英国", "英國", "美", "美国", "美國", "法", "法国", "法國",
+    "德", "德国", "德國", "日", "日本", "韩", "韓", "韩国", "韓國", "俄", "俄国", "俄國",
+    "俄罗斯", "俄羅斯", "苏", "蘇", "苏联", "蘇聯", "意", "意大利", "義大利", "西", "西班牙",
+    "加", "加拿大", "澳", "澳大利亚", "澳大利亞", "澳洲", "奥", "奧", "奥地利", "奧地利",
+    "荷", "荷兰", "荷蘭", "丹", "丹麦", "丹麥", "挪", "挪威", "芬", "芬兰", "芬蘭",
+    "瑞", "瑞典", "瑞士", "比", "比利时", "比利時", "波", "波兰", "波蘭", "匈", "匈牙利",
+    "捷", "捷克", "葡", "葡萄牙", "印", "印度", "巴", "巴西", "以", "以色列"
+  ]).union(["zh_Hans", "zh_Hant"].flatMap { identifier in
+    let locale = Locale(identifier: identifier)
+    return Locale.Region.isoRegions.compactMap { locale.localizedString(forRegionCode: $0.identifier) }
+  })
+
+  private static func isRegionLabel(_ text: String) -> Bool {
+    if authorRegionLabels.contains(text) { return true }
+    for suffix in ["籍", "人", "作家"] where text.hasSuffix(suffix) {
+      return authorRegionLabels.contains(String(text.dropLast(suffix.count)))
+    }
+    return false
+  }
+
+  private static func isCreditAnnotation(_ text: String) -> Bool {
+    if ["笔名", "筆名", "著", "编著", "編著"].contains(text) { return true }
+    let label = text.replacing(/^[国國]籍\s*[：:]?\s*/, with: "")
+    let regions = label.split(whereSeparator: { "/／、，,".contains($0) })
+    return !regions.isEmpty && regions.allSatisfy { isRegionLabel($0.trimmingCharacters(in: .whitespaces)) }
+  }
+
+  /// Drop catalog annotations while retaining punctuation used in personal names.
+  static func lintAuthorName(_ name: String) -> String {
+    let pairs: [Character: Character] = ["[": "]", "［": "］", "【": "】"]
+    var closingBrackets: [Character] = []
+    var start = name.startIndex
+    var result = ""
+    for index in name.indices {
+      let character = name[index]
+      if let closing = pairs[character] {
+        if closingBrackets.isEmpty { start = index }
+        closingBrackets.append(closing)
+      } else if character == closingBrackets.last {
+        closingBrackets.removeLast()
+      } else if closingBrackets.isEmpty {
+        result.append(character)
+      }
+    }
+    if !closingBrackets.isEmpty { result.append(contentsOf: name[start...]) }
+    // A single bracketed credit may itself be the entire name, e.g. [佚名].
+    if result.nilIfBlank == nil,
+       let match = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        .wholeMatch(of: /[\[［【]([^\[\]［］【】]+)[\]］】]/),
+       !isCreditAnnotation(String(match.1).trimmingCharacters(in: .whitespacesAndNewlines)) {
+      result = String(match.1)
+    }
+    result = result.replacing(/[(（]([^()（）]*)[)）]/) { match in
+      let content = String(match.1).trimmingCharacters(in: .whitespacesAndNewlines)
+      return isCreditAnnotation(content) ? " " : " " + content + " "
+    }
+
+    // Separate stray delimiters without joining words or damaging accents and initials.
+    let punctuation = ".'’ʼʻ-‐‑–·・‧,，、;；&"
+    if let prefix = result.prefixMatch(of: /^\s*(?:[国國]籍\s*[：:]?\s*)?([\p{Han}]+)\s*[：:，,]\s*/),
+       isRegionLabel(String(prefix.1)) {
+      result.removeSubrange(prefix.range)
+    }
+    let words = result.split { !($0.isLetter || $0.isNumber || punctuation.contains($0)) }
+    var parts = words[...]
+    // Only strip detached country labels. A name such as 英子 must stay intact.
+    while let first = parts.first, isRegionLabel(String(first)) {
+      if first.count == 1 && (parts.count > 1 || name.nilIfBlank == String(first)) { break }
+      parts = parts.dropFirst()
+    }
+    while parts.count > 1, let last = parts.last, last.count > 1, isRegionLabel(String(last)) {
+      parts = parts.dropLast()
+    }
+    let cleaned = parts.joined(separator: " ")
+    return cleaned.contains(where: { $0.isLetter || $0.isNumber }) ? cleaned : ""
+  }
+
   static func normalizedName(_ value: String) -> String {
     value
       .trimmingCharacters(in: .whitespacesAndNewlines)

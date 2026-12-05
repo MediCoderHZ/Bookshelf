@@ -373,6 +373,11 @@
 "数据库快照 · 保留升级前原始数据" = "Database snapshot · Original data before upgrade";
 "数据收集" = "Data Collection";
 "整理书籍" = "Organize Books";
+"格式化" = "Linter";
+"格式化书籍元信息" = "Format Book Metadata";
+"无法识别出版日期。请填写有效的年月（如 2026-06）、四位年份，或留空。" = "Unrecognized publication date. Enter a valid year and month (such as 2026-06), a four-digit year, or leave it blank.";
+"去除标记后未找到作者姓名。请填写姓名，或移除该作者行。" = "No author name remains after removing annotations. Enter a name or remove this author row.";
+"清理作者姓名" = "Clean Author Names";
 "整理所选书籍" = "Organize Selected Books";
 "文件内有相似记录，请核对后选择是否添加。" = "There are similar records in the file. Review them before adding.";
 "文件名与 ID 不一致或 ID 已占用" = "The filename does not match its ID, or the ID is already in use";
@@ -431,7 +436,6 @@
 "普通文件夹" = "Regular Collection";
 "普通文件夹新增 {0} 个，沿用本地 {1} 个。" = "Regular collections added: {0}; local collections reused: {1}. ";
 "智能文件夹" = "Smart Collection";
-"智能文件夹只能在顶层调整顺序。" = "Smart collections can only be reordered at the top level.";
 "智能文件夹新增 {0} 个，跳过 {1} 个。" = "Smart collections added: {0}; skipped: {1}. ";
 "智能文件夹规则不可用，请检查条件或从备份恢复。" = "Smart collection rules are unavailable. Check the conditions or restore a backup.";
 "暂不支持版本为 {0} 的 Bookshelf 备份。" = "Bookshelf backup version {0} is not supported yet.";
@@ -726,6 +730,7 @@
 "采用新{0}" = "Use new {0}";
 "采用新值" = "Use new value";
 "重做" = "Redo";
+"删除文件夹" = "Delete Folder";
 "重命名" = "Rename";
 "重命名文件夹" = "Rename Collection";
 "重命名标签" = "Rename Tag";

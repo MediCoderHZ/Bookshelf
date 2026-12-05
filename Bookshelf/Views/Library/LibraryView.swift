@@ -31,6 +31,7 @@ struct LibraryView: View {
   let canRestoreItems: (Set<LibraryItemID>) -> Bool
   let onRestoreItems: (Set<LibraryItemID>) -> Void
   let onPurgeItems: (Set<LibraryItemID>) -> Void
+  let onLint: ([Book], BookMetadataLint) -> Void
   let onCollection: (Set<UUID>, BookCollection, Bool) -> Void
   let onTrash: (Set<UUID>, Bool) -> Void
   let onMerge: (Set<UUID>) -> Void
@@ -343,9 +344,16 @@ struct LibraryView: View {
         Button(L10n.tr("恢复书籍")) { onTrash(ids, false) }
         Button(L10n.tr("永久删除…"), role: .destructive) { onPurge(ids) }
       } else {
-      BookSelectionActions(
-        books: selected, collections: collections, currentCollectionID: currentCollectionID,
-        onCollection: onCollection)
+        BookSelectionActions(
+          books: selected, collections: collections, currentCollectionID: currentCollectionID,
+          onCollection: onCollection)
+        if selected.allSatisfy({ $0.deletedAt == nil }) {
+          Menu(L10n.tr("格式化")) {
+            ForEach(BookMetadataLint.allCases, id: \.self) { rule in
+              Button(rule.title) { onLint(selected, rule) }
+            }
+          }
+        }
         Divider()
         if selected.count >= 2 { Button(L10n.tr("合并所选书籍…")) { onMerge(ids) } }
         Button(L10n.tr("移入回收站"), role: .destructive) { onTrash(ids, true) }

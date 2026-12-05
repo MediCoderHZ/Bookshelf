@@ -216,20 +216,22 @@ struct SmartCollectionArchive: Codable, Equatable, Identifiable {
   var createdAt: Date
   var updatedAt: Date
   var sortOrder: Int
-  init(id: UUID = UUID(), name: String, query: AdvancedBookQuery, createdAt: Date = Date(), updatedAt: Date = Date(), sortOrder: Int = 0) {
+  var parentID: UUID?
+  init(id: UUID = UUID(), name: String, query: AdvancedBookQuery, createdAt: Date = Date(), updatedAt: Date = Date(), sortOrder: Int = 0, parentID: UUID? = nil) {
     self.id = id; self.name = name; self.query = query; self.createdAt = createdAt; self.updatedAt = updatedAt
-    self.sortOrder = sortOrder
+    self.sortOrder = sortOrder; self.parentID = parentID
   }
   init(_ collection: BookCollection) throws {
     guard let query = collection.smartQuery else { throw SmartCollectionError.invalidRules }
-    self.init(id: collection.id, name: collection.name, query: query, createdAt: collection.createdAt, updatedAt: collection.updatedAt, sortOrder: collection.sortOrder)
+    self.init(id: collection.id, name: collection.name, query: query, createdAt: collection.createdAt, updatedAt: collection.updatedAt, sortOrder: collection.sortOrder, parentID: collection.parentID)
   }
-  private enum CodingKeys: String, CodingKey { case id, name, query, createdAt, updatedAt, sortOrder }
+  private enum CodingKeys: String, CodingKey { case id, name, query, createdAt, updatedAt, sortOrder, parentID }
   init(from decoder: Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     id = try values.decode(UUID.self, forKey: .id); name = try values.decode(String.self, forKey: .name)
     query = try values.decode(AdvancedBookQuery.self, forKey: .query)
     createdAt = try values.decode(Date.self, forKey: .createdAt); updatedAt = try values.decode(Date.self, forKey: .updatedAt)
+    parentID = try values.decodeIfPresent(UUID.self, forKey: .parentID)
     sortOrder = try values.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
   }
   var isValid: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && query.hasConditions && query.validationMessage == nil }

@@ -78,11 +78,15 @@ final class InlineBookMetadataTests: XCTestCase {
     XCTAssertEqual(book.publicationDate, "2024-08")
     try edit(.publicationDate, "2025", book: book, context: context)
     XCTAssertEqual(book.publicationDate, "2025")
+    XCTAssertThrowsError(try edit(.publicationDate, "2025-13", book: book, context: context))
+    XCTAssertEqual(book.publicationDate, "2025")
+    try edit(.publicationDate, " ", book: book, context: context)
+    XCTAssertNil(book.publicationDate)
   }
 
   func testAllTextFieldsCanBeEditedAndOptionalFieldsCleared() throws {
     let (context, book, _, _) = try fixture()
-    for field in [BookField.subtitle, .originalTitle, .publisher, .publicationDate, .edition, .language, .description] {
+    for field in [BookField.subtitle, .originalTitle, .publisher, .edition, .language, .description] {
       try edit(field, " 新值\n第二行 ", book: book, context: context)
       XCTAssertEqual(value(field, book).text, "新值\n第二行")
       try edit(field, " \n ", book: book, context: context)

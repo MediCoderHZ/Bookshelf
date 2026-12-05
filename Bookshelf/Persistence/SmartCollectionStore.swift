@@ -20,6 +20,7 @@ enum SmartCollectionStore {
       collection.normalizedName = MetadataNormalizer.normalizedName(record.name)
       collection.smartRulesJSON = try record.query.encoded()
       collection.symbolName = "folder.badge.gearshape"
+      collection.parentID = record.parentID
       collection.sortOrder = record.sortOrder
       collection.createdAt = record.createdAt; collection.updatedAt = record.updatedAt
     }

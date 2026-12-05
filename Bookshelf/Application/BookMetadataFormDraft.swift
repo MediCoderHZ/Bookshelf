@@ -106,6 +106,8 @@ final class MetadataSearchDraft {
     }
     var result = form.writing(to: original)
     if form.bookType == inheritedType { result.bookTypeRaw = original.bookTypeRaw }
-    return BookRecordMerge.markingManualChanges(result, comparedTo: original)
+    result = BookRecordMerge.markingManualChanges(result, comparedTo: original)
+    try BookMetadataLint.formatForSave(&result)
+    return result
   }
 }

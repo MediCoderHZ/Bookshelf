@@ -38,11 +38,13 @@ enum LibraryBackupService {
       let store = try attachments()
       files = try ids.sorted { $0.uuidString < $1.uuidString }.map(store.portable)
     }
+    let smart = try SmartCollectionService.snapshots(in: modelContext).values.sorted { $0.name < $1.name }
+    let version = smart.contains { $0.parentID != nil } ? 12 : (files.map { $0.contains(where: { $0.webURL != nil }) ? 11 : 10 } ?? 9)
     let archive = LibraryArchive(
-      schemaVersion: files.map { $0.contains(where: { $0.webURL != nil }) ? 11 : 10 } ?? 9,
+      schemaVersion: version,
       exportedAt: Date(),
       books: books.map { BookArchive(book: $0) },
-      smartCollections: try SmartCollectionService.snapshots(in: modelContext).values.sorted { $0.name < $1.name },
+      smartCollections: smart,
       collections: try OrganizationStore.collections(in: modelContext).values.sorted { $0.name < $1.name },
       attachmentFiles: files,
       libraryNotes: try OrganizationStore.notes(in: modelContext).values.sorted { $0.id.uuidString < $1.id.uuidString }
@@ -58,7 +60,7 @@ enum LibraryBackupService {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     let archive = try decoder.decode(LibraryArchive.self, from: RetiredReadingData.cleanBackup(data))
-    guard (1...11).contains(archive.schemaVersion) else { throw LibraryBackupError.unsupportedSchema(archive.schemaVersion) }
+    guard (1...12).contains(archive.schemaVersion) else { throw LibraryBackupError.unsupportedSchema(archive.schemaVersion) }
     guard Set(archive.books.map(\.id)).count == archive.books.count,
       archive.books.allSatisfy({ !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
     else { throw LibraryBackupError.invalidDocument }
@@ -78,6 +80,7 @@ enum LibraryBackupService {
     try CollectionTree.validate(collections)
     let collectionIDs = Set(collections.map(\.id)), bookIDs = Set(archive.books.map(\.id))
     guard collectionIDs.isDisjoint(with: smart.map(\.id)),
+      smart.allSatisfy({ $0.parentID.map { archive.schemaVersion >= 12 && collectionIDs.contains($0) } ?? true }),
       collections.allSatisfy({ $0.bookIDs.isSubset(of: bookIDs) }),
       Set(notes.map(\.id)).count == notes.count,
       notes.allSatisfy({ ($0.parentBookID.map { bookIDs.contains($0) } ?? true) &&
@@ -117,7 +120,7 @@ enum LibraryBackupService {
       record.collections = record.collections.map { organization.nameMap[$0] ?? $0 }.sorted()
       bookMap[originalID] = record.id; records.append(record)
     }
-    let smart = try LibraryImportPlanner.newSmartCollections(archive.smartCollections ?? [], context: modelContext)
+    let smart = try LibraryImportPlanner.newSmartCollections(archive.smartCollections ?? [], parentMap: organization.idMap, context: modelContext)
     let notes = try OrganizationImport.notes(archive.libraryNotes ?? [], existingIDs: Set(OrganizationStore.notes(in: modelContext).keys),
       bookMap: bookMap, collectionMap: organization.idMap)
     try BookAttachmentStore.commitImport(records, files: archive.attachmentFiles ?? [], context: modelContext) { restored in

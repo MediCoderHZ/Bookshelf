@@ -23,6 +23,9 @@ enum OrganizationStore {
     let updatedIDs = Set(records.map(\.id))
     let graph = all.filter { !$0.isSmart && !ids.contains($0.id) && !updatedIDs.contains($0.id) }.map(ManualCollectionRecord.init) + records
     try CollectionTree.validate(graph)
+    let manualIDs = Set(graph.map(\.id))
+    guard all.filter(\.isSmart).allSatisfy({ $0.parentID.map(manualIDs.contains) ?? true })
+    else { throw OrganizationError.invalidHierarchy }
     for collection in all where ids.contains(collection.id) { context.delete(collection) }
     for record in records {
       let collection = all.first { $0.id == record.id } ?? BookCollection(name: record.name)

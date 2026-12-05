@@ -71,6 +71,16 @@ enum LibrarySelection: Hashable, Codable {
   case collection(UUID)
   case smart(UUID)
 
+  var manualFolderID: UUID? {
+    if case .collection(let id) = self { return id }
+    return nil
+  }
+
+  var allowsFolderCreation: Bool {
+    if case .smart = self { return false }
+    return true
+  }
+
   func title(collections: [BookCollection]) -> String {
     switch self {
     case .all: L10n.tr("全部书籍")

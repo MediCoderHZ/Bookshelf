@@ -12,6 +12,76 @@ final class BookBatchEditingTests: XCTestCase {
     try BookBatchEditing.prepare(records, draft: draft)
   }
 
+  func testAuthorLintUpdatesOnlySelectedBooksAsOneUndoableEdit() throws {
+    let db = try container(), context = db.mainContext
+    let books = ["选中甲", "选中乙", "未选中"].map { Book(title: $0) }
+    let person = Person(name: "[中] 王文革"), second = Person(name: "（英）亚历山大")
+    context.insert(person)
+    context.insert(second)
+    for book in books {
+      context.insert(book)
+      book.publisher = " 出版社 "
+      book.metadataSourceName = "原来源"
+      context.insert(Contribution(book: book, person: person, role: .author, displayOrder: 0))
+      context.insert(Contribution(book: book, person: second, role: .author, displayOrder: 1))
+      context.insert(Contribution(book: book, person: person, role: .translator, displayOrder: 0))
+    }
+    try context.save()
+    let before = LibraryHistory.snapshots(books)
+    let selected = Array(books.prefix(2))
+    let undo = UndoManager()
+    undo.groupsByEvent = false
+    let commands = BookMetadataCommands(context: context, undoManager: undo)
+    undo.beginUndoGrouping()
+    try commands.lint(selected, using: .authorNames)
+    undo.endUndoGrouping()
+    let after = LibraryHistory.snapshots(books)
+    for book in selected {
+      let record = try XCTUnwrap(after[book.id])
+      XCTAssertEqual(record.contributors.filter { $0.roleRaw == "author" }.map(\.name), ["王文革", "亚历山大"])
+      XCTAssertEqual(record.contributors.filter { $0.roleRaw == "translator" }.map(\.name), ["[中] 王文革"])
+      XCTAssertEqual(record.publisher, " 出版社 ")
+      XCTAssertEqual(BookRecordMerge.origins(record)["authors"]?.name, "手动编辑")
+      XCTAssertEqual(BookRecordMerge.origins(record)["translators"]?.name, "原来源")
+    }
+    XCTAssertEqual(after[books[2].id], before[books[2].id])
+    try commands.lint(selected, using: .authorNames)
+    XCTAssertEqual(LibraryHistory.snapshots(books), after)
+    undo.undo()
+    XCTAssertEqual(LibraryHistory.snapshots(books), before)
+    XCTAssertFalse(undo.canUndo)
+    undo.redo()
+    XCTAssertEqual(LibraryHistory.snapshots(books), after)
+  }
+
+  func testFullMetadataLintFormatsBibliographicFieldsAndSkipsTrash() throws {
+    let db = try container(), context = db.mainContext
+    let book = Book(title: "  标题 [上册] "), trash = Book(title: "回收站")
+    context.insert(book)
+    context.insert(trash)
+    trash.deletedAt = Date()
+    book.publicationDate = "2026年6月12日"
+    book.publisher = " 出版社 "
+    book.notes = " 笔记 [原文] "
+    let person = Person(name: "(英) 亚历山大")
+    context.insert(person)
+    context.insert(Contribution(book: book, person: person, role: .author, displayOrder: 0))
+    try context.save()
+    let before = LibraryHistory.snapshots([book, trash])
+    let commands = BookMetadataCommands(context: context, undoManager: nil)
+    XCTAssertThrowsError(try commands.lint([book, trash], using: .allFields))
+    XCTAssertEqual(LibraryHistory.snapshots([book, trash]), before)
+    try commands.lint([book], using: .allFields)
+    XCTAssertEqual(book.title, "标题 [上册]")
+    XCTAssertEqual(book.authorDisplayName, "亚历山大")
+    XCTAssertEqual(book.publisher, "出版社")
+    XCTAssertEqual(book.publicationDate, "2026-06")
+    XCTAssertEqual(book.notes, " 笔记 [原文] ")
+    let after = BookArchive(book: book)
+    try commands.lint([book], using: .allFields)
+    XCTAssertEqual(BookArchive(book: book), after)
+  }
+
   func testDefaultDraftPreservesEveryFieldWithoutChanges() throws {
     var original = record(); original.publisher = "原出版社"
     original.metadataSourceName = "历史来源"; original.notes = "原笔记"; original.tags = ["文学"]

@@ -129,8 +129,8 @@ enum BookRecordMerge {
 
   static func sameTitleAndAuthor(_ a: BookArchive, _ b: BookArchive) -> Bool {
     guard MetadataNormalizer.normalizedTitle(a.title) == MetadataNormalizer.normalizedTitle(b.title) else { return false }
-    let x = Set(a.contributors.filter { $0.roleRaw == "author" }.map { MetadataNormalizer.normalizedName($0.name) })
-    let y = Set(b.contributors.filter { $0.roleRaw == "author" }.map { MetadataNormalizer.normalizedName($0.name) })
+    let x = Set(a.contributors.filter { $0.roleRaw == "author" }.map { DuplicateDetector.authorKey($0.name) }.filter { !$0.isEmpty })
+    let y = Set(b.contributors.filter { $0.roleRaw == "author" }.map { DuplicateDetector.authorKey($0.name) }.filter { !$0.isEmpty })
     return (x.isEmpty && y.isEmpty) || !x.isDisjoint(with: y)
   }
 

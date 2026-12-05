@@ -22,7 +22,8 @@ extension CollectionCommands {
         record.parentID = change.parentID; record.sortOrder = change.sortOrder; record.updatedAt = modifiedAt
         updatedManual.append(record)
       } else if var record = smart[change.id] {
-        record.sortOrder = change.sortOrder; record.updatedAt = modifiedAt; updatedSmart.append(record)
+        record.parentID = change.parentID; record.sortOrder = change.sortOrder; record.updatedAt = modifiedAt
+        updatedSmart.append(record)
       }
     }
     let manualIDs = Set(updatedManual.map(\.id)), smartIDs = Set(updatedSmart.map(\.id))

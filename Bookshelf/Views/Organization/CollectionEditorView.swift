@@ -1,56 +1,6 @@
 import AppKit
-import SwiftData
 import SwiftUI
 
-struct CollectionMoveRequest: Identifiable {
-  let id = UUID()
-  let existing: ManualCollectionRecord
-}
-
-struct CollectionMoveView: View {
-  @Environment(\.dismiss) private var dismiss
-  @Environment(\.modelContext) private var context
-  @Environment(\.libraryUndoManager) private var undoManager
-  @Query(sort: \BookCollection.name) private var collections: [BookCollection]
-  let request: CollectionMoveRequest
-  let onSave: (UUID) -> Void
-  @State private var parentID: UUID?
-  @State private var errorMessage: String?
-  private var records: [ManualCollectionRecord] { collections.filter { !$0.isSmart }.map(ManualCollectionRecord.init) }
-  private var excluded: Set<UUID> { CollectionTree.descendants(of: request.existing.id, in: records) }
-
-  var body: some View {
-    NavigationStack {
-      Form {
-        Picker(L10n.tr("上级文件夹"), selection: $parentID) {
-          Text(L10n.tr("顶层文件夹")).tag(UUID?.none)
-          ForEach(records.filter { !excluded.contains($0.id) }.sorted { CollectionTree.path($0.id, in: records) < CollectionTree.path($1.id, in: records) }) { record in
-            Text(CollectionTree.path(record.id, in: records)).tag(Optional(record.id))
-          }
-        }
-        Text(L10n.tr("书籍可同时加入多个文件夹。上级文件夹默认只显示直接加入的内容，可在侧栏右键菜单中开启「包含子文件夹」。文件夹名称需在普通文件夹中唯一。"))
-          .font(.caption).foregroundStyle(.secondary)
-        if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
-      }.formStyle(.grouped)
-        .navigationTitle(L10n.tr("移动文件夹"))
-        .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button(L10n.tr("取消")) { dismiss() } }
-          ToolbarItem(placement: .confirmationAction) {
-            Button(L10n.tr("保存")) {
-              do {
-                let id = try CollectionCommands(context: context, undoManager: undoManager)
-                  .save(name: request.existing.name, replacing: request.existing, parentID: parentID)
-                onSave(id); dismiss()
-              } catch { errorMessage = error.localizedDescription }
-            }.keyboardShortcut(.defaultAction)
-          }
-        }
-    }.frame(width: 500, height: 320)
-      .onAppear { parentID = request.existing.parentID }
-  }
-}
-
-/// Snapshot of the existing folder: renaming must not overwrite concurrent edits.
 enum InlineFolderRenameTarget {
   case folder(ManualCollectionRecord)
   case smart(SmartCollectionArchive)

@@ -60,9 +60,11 @@ enum BookMetadataValue: Codable, Equatable {
 }
 
 enum BookMetadataEditError: LocalizedError {
-  case emptyTitle, invalidISBN, invalidPageCount, conflict, readOnly, missingBook, unsupportedField, invalidBookType
+  case emptyTitle, invalidISBN, invalidPageCount, invalidPublicationDate, missingAuthorName, conflict, readOnly, missingBook, unsupportedField, invalidBookType
   var errorDescription: String? {
     switch self {
+    case .invalidPublicationDate: L10n.tr("无法识别出版日期。请填写有效的年月（如 2026-06）、四位年份，或留空。")
+    case .missingAuthorName: L10n.tr("去除标记后未找到作者姓名。请填写姓名，或移除该作者行。")
     case .invalidBookType: L10n.tr("请选择中文原版书、英文原版书或中文译本。")
     case .emptyTitle: L10n.tr("标题不能为空。")
     case .invalidISBN: L10n.tr("请输入有效的 ISBN-10 或 ISBN-13，或清空此字段。")
@@ -75,10 +77,65 @@ enum BookMetadataEditError: LocalizedError {
   }
 }
 
+enum BookMetadataLint: CaseIterable {
+  case allFields, authorNames
+
+  var title: String {
+    switch self {
+    case .allFields: L10n.tr("格式化书籍元信息")
+    case .authorNames: L10n.tr("清理作者姓名")
+    }
+  }
+
+  static func publicationMonth(_ text: String?) throws -> String? {
+    guard let text = text?.nilIfBlank else { return nil }
+    guard let month = PublicationDate.parsedYearMonth(text) else { throw BookMetadataEditError.invalidPublicationDate }
+    return month
+  }
+
+  static func authorName(_ text: String) throws -> String {
+    guard let name = MetadataNormalizer.lintAuthorName(text).nilIfBlank else { throw BookMetadataEditError.missingAuthorName }
+    return name
+  }
+
+  static func formatForSave(_ record: inout BookArchive) throws {
+    record.publicationDate = try publicationMonth(record.publicationDate)
+    try formatAuthors(&record)
+  }
+
+  private static func formatAuthors(_ record: inout BookArchive) throws {
+    for index in record.contributors.indices where record.contributors[index].roleRaw == ContributorRole.author.rawValue {
+      record.contributors[index].name = try authorName(record.contributors[index].name)
+    }
+  }
+
+  func apply(to record: inout BookArchive) throws {
+    let original = record
+    switch self {
+    case .authorNames:
+      try Self.formatAuthors(&record)
+    case .allFields:
+      try Self.formatForSave(&record)
+      record.title = record.title.nilIfBlank ?? record.title
+      record.subtitle = record.subtitle?.nilIfBlank
+      record.originalTitle = record.originalTitle?.nilIfBlank
+      record.publisher = record.publisher?.nilIfBlank
+      record.edition = record.edition?.nilIfBlank
+      record.languageCode = record.languageCode?.nilIfBlank
+      record.originalLanguageCode = record.originalLanguageCode?.nilIfBlank
+    }
+    if record != original { record = BookRecordMerge.markingManualChanges(record, comparedTo: original) }
+  }
+}
+
 @MainActor
 struct BookMetadataCommands {
   let context: ModelContext
   let undoManager: UndoManager?
+
+  func lint(_ books: [Book], using rule: BookMetadataLint) throws {
+    try LibraryCommands(context: context, undoManager: undoManager).update(books, name: rule.title, change: rule.apply)
+  }
 
   @discardableResult
   func save(bookID: UUID, field: BookField, text: String, expected: BookMetadataValue) throws -> BookMetadataValue {
@@ -102,7 +159,7 @@ struct BookMetadataCommands {
     case .subtitle: changed.subtitle = optional
     case .originalTitle: changed.originalTitle = optional
     case .publisher: changed.publisher = optional
-    case .publicationDate: changed.publicationDate = PublicationDate.yearMonth(optional)
+    case .publicationDate: changed.publicationDate = try BookMetadataLint.publicationMonth(optional)
     case .edition: changed.edition = optional
     case .language: changed.languageCode = optional
     case .description: changed.bookDescription = optional
@@ -110,9 +167,11 @@ struct BookMetadataCommands {
       let role = field == .authors ? "author" : "translator"
       var seen = Set<String>()
       // A comma can be part of a person's name (e.g. "Gerlach, Peter A.").
-      let names = value.components(separatedBy: CharacterSet(charactersIn: "、;；\n\r"))
+      let names = try value.components(separatedBy: CharacterSet(charactersIn: "、;；\n\r"))
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty && seen.insert(MetadataNormalizer.normalizedName($0)).inserted }
+        .filter { !$0.isEmpty }
+        .map { field == .authors ? try BookMetadataLint.authorName($0) : $0 }
+        .filter { seen.insert(MetadataNormalizer.normalizedName($0)).inserted }
       changed.contributors.removeAll { $0.roleRaw == role }
       changed.contributors += names.enumerated().map { ContributorArchive(name: $0.element, roleRaw: role, displayOrder: $0.offset) }
       changed.contributors.sort { ($0.roleRaw, $0.displayOrder, $0.name) < ($1.roleRaw, $1.displayOrder, $1.name) }

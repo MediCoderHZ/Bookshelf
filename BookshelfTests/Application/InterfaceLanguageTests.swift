@@ -121,6 +121,8 @@ final class InterfaceLanguageTests: XCTestCase {
   }
 
   func testEnglishAndChineseLabelsAndInterpolatedCounts() {
+    XCTAssertEqual(L10n.render("格式化", language: .chinese), "格式化")
+    XCTAssertEqual(L10n.render("格式化", language: .english), "Linter")
     XCTAssertEqual(L10n.render("全部书籍", language: .chinese), "全部书籍")
     XCTAssertEqual(L10n.render("全部书籍", language: .english), "All Books")
     XCTAssertEqual(L10n.render("此视图中有 \(12) 个条目", language: .english), "12 items in this view")

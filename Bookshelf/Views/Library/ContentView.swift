@@ -191,10 +191,7 @@ struct ContentView: View {
     selectedTrashItemIDs.removeAll()
   }
 
-  private var currentCollectionID: UUID? {
-    if case .collection(let id) = navigationSelection { return id }
-    return nil
-  }
+  private var currentCollectionID: UUID? { navigationSelection?.manualFolderID }
 
   private var sidebarWidth: CGFloat {
     savedSidebarWidth.isFinite ? min(400, max(200, savedSidebarWidth)) : 225
@@ -277,6 +274,7 @@ struct ContentView: View {
           onMoveNote: moveNote,
           canRestoreItems: canRestoreTrashItems, onRestoreItems: restoreTrashItems,
           onPurgeItems: { confirmTrashPurge($0) },
+          onLint: lintBooks,
           onCollection: changeCollection, onTrash: changeTrash, onMerge: openMerge, onPurge: confirmPurge
         )
       }
@@ -369,7 +367,7 @@ struct ContentView: View {
   private func saveCurrentSearch() {
     guard canSaveCurrentSearch else { return }
     let query = AdvancedBookQuery.savingSearch(scope: searchScope, text: searchText)
-    beginSmartCollection(query: query, preview: query)
+    beginSmartCollection(query: query, preview: query, parentID: currentCollectionID)
   }
 
   private func presentAdvancedSearch() {
@@ -384,12 +382,12 @@ struct ContentView: View {
     showsAdvancedSearch = false
   }
 
-  private func createSmartCollection() {
-    beginSmartCollection(query: AdvancedBookQuery(rules: [BookSearchRule()]))
+  private func createSmartCollection(parentID: UUID?) {
+    beginSmartCollection(query: AdvancedBookQuery(rules: [BookSearchRule()]), parentID: parentID)
   }
 
-  private func beginSmartCollection(query: AdvancedBookQuery, preview: AdvancedBookQuery? = nil) {
-    smartRuleEdit = SmartRuleEdit(original: nil, name: "", query: query, preview: preview)
+  private func beginSmartCollection(query: AdvancedBookQuery, preview: AdvancedBookQuery? = nil, parentID: UUID?) {
+    smartRuleEdit = SmartRuleEdit(original: nil, parentID: parentID, name: "", query: query, preview: preview)
     searchText = ""; selectedTagIDs.removeAll(); advancedQuery = AdvancedBookQuery()
     clearItemSelection()
     navigationSelection = .all
@@ -411,7 +409,7 @@ struct ContentView: View {
     guard query.hasConditions, query.validationMessage == nil else { return }
     // Keep the composed query intact, including any unapplied rule edits.
     // Saving stays in the panel; collapsed results have no separate action row.
-    beginSmartCollection(query: query, preview: query)
+    beginSmartCollection(query: query, preview: query, parentID: currentCollectionID)
   }
 
   private func saveInlineQuery() {
@@ -419,7 +417,7 @@ struct ContentView: View {
       beginSavingAdvancedSearch(advancedDraft); return
     }
     do {
-      let id = try SmartCollectionService.save(name: edit.name, query: edit.query, replacing: edit.original,
+      let id = try SmartCollectionService.save(name: edit.name, query: edit.query, replacing: edit.original, parentID: edit.parentID,
         context: modelContext, undoManager: undoManager)
       smartRuleEdit = nil
       applyAdvancedSearch(edit.query, savedID: id)
@@ -899,6 +897,11 @@ struct ContentView: View {
     } catch { errorMessage = error.localizedDescription }
   }
 
+  private func lintBooks(_ books: [Book], using rule: BookMetadataLint) {
+    do { try BookMetadataCommands(context: modelContext, undoManager: undoManager).lint(books, using: rule) }
+    catch { errorMessage = error.localizedDescription }
+  }
+
   private func changeTrash(_ ids: Set<UUID>, _ trashed: Bool) {
     do { try LibraryOperations.setTrashed(trashed, books: books.filter { ids.contains($0.id) }, context: modelContext, undoManager: undoManager) }
     catch { errorMessage = error.localizedDescription }
@@ -983,6 +986,7 @@ struct LibraryToolbarLabel: View {
 private struct SmartRuleEdit {
   let id = UUID()
   let original: SmartCollectionArchive?
+  var parentID: UUID?
   var name: String
   var query: AdvancedBookQuery
   var preview: AdvancedBookQuery?

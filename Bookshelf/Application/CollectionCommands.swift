@@ -32,6 +32,7 @@ struct CollectionCommands {
     guard all[expected.id] == expected else { throw LibraryOperationError.changedSincePreview }
     let ids = CollectionTree.descendants(of: expected.id, in: Array(all.values))
     let removed = all.filter { ids.contains($0.key) }
+    let nestedSmart = try SmartCollectionService.snapshots(in: context).filter { $0.value.parentID.map(ids.contains) ?? false }
     let names = Set(removed.values.map(\.name))
     let books = try context.fetch(FetchDescriptor<Book>()).filter { $0.collectionItems.contains { $0.collection.map { ids.contains($0.id) } ?? false } }
     let beforeBooks = LibraryHistory.snapshots(books)
@@ -42,9 +43,10 @@ struct CollectionCommands {
     let updatedNotes = beforeNotes.values.map { original in
       var record = original; record.collectionIDs.removeAll { ids.contains($0) }; return record
     }
-    try LibraryRepository.apply(updatedBooks, removingCollectionIDs: ids, notes: updatedNotes, into: context)
+    try LibraryRepository.apply(updatedBooks, removingSmartIDs: Set(nestedSmart.keys), removingCollectionIDs: ids,
+      notes: updatedNotes, into: context)
     LibraryServices.forContext(context).history.register(L10n.tr("移除文件夹及子文件夹"), before: beforeBooks, after: LibraryHistory.snapshots(books),
-      beforeCollections: removed, beforeNotes: beforeNotes,
+      beforeSmart: nestedSmart, beforeCollections: removed, beforeNotes: beforeNotes,
       afterNotes: try OrganizationStore.notes(in: context, ids: Set(beforeNotes.keys)), context: context, undoManager: undoManager)
   }
 }
