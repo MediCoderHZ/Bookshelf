@@ -357,7 +357,6 @@
 "搜索过于频繁，请稍后再试。你仍可手动添加书籍。" = "Too many searches. Try again later. You can still add books manually.";
 "搜索：" = "Search: ";
 "撤销" = "Undo";
-"收起" = "Show Less";
 "收起文件夹搜索" = "Close collection search";
 "收起文件夹搜索（Esc）" = "Close collection search (Esc)";
 "收起条件编辑区，保留筛选条件和当前结果" = "Collapse the condition editor, keeping the search conditions and results";
@@ -708,7 +707,6 @@
 "运行期间按时备份，关闭或休眠错过的备份在下次运行时补做。升级前始终额外备份，并单独保留最近 10 份；关闭定期备份不关闭升级保护。" = "Backups run while the app is open. Missed backups are made when the app next runs or wakes. Updates always create an extra backup; the latest 10 upgrade snapshots are kept separately. Disabling scheduled backups does not disable update protection.";
 "返回 Bookshelf" = "Return to Bookshelf";
 "返回修改" = "Return to Editing";
-"还有 {0} 位" = "{0} more";
 "选择{0}" = "Choose {0}";
 "选择一本书" = "Select a Book";
 "选择一本书核对差异" = "Select a Book to Compare";

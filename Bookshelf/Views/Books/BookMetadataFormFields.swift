@@ -12,7 +12,7 @@ struct BookMetadataFormFields: View {
       metadataRow(BookField.bookType.label) {
         BookTypePicker(selection: Binding(get: { draft.bookType }, set: { type in
           NSApp.keyWindow?.makeFirstResponder(nil)
-          draft.bookType = type
+          draft.selectBookType(type)
         }))
       }
       ForEach(BookMetadataLayout.informationFields) { field in

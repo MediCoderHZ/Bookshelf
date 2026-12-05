@@ -152,6 +152,9 @@ struct BookMetadataCommands {
       guard let type = BookType(rawValue: value) ?? BookType.allCases.first(where: { $0.title == value })
       else { throw BookMetadataEditError.invalidBookType }
       changed.bookTypeRaw = type.rawValue
+      if changed.languageCode?.nilIfBlank == nil, let defaultCode = type.defaultLanguageCode {
+        changed.languageCode = defaultCode
+      }
     case .originalLanguage: changed.originalLanguageCode = optional
     case .title:
       guard !value.isEmpty else { throw BookMetadataEditError.emptyTitle }

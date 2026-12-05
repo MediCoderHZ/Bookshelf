@@ -54,6 +54,54 @@ final class BookTypeTests: XCTestCase {
     undo.redo(); XCTAssertEqual(book.bookType, .englishOriginal)
   }
 
+  func testLanguageDefaultsFollowNewDraftTypeAndAllowOverrides() {
+    let baseline = BookArchive(book: Book(title: "Book"))
+    var draft = BookMetadataFormDraft(bookType: .chineseOriginal)
+    XCTAssertEqual(draft.languageCode, "zh")
+    XCTAssertEqual(draft.writing(to: baseline).languageCode, "zh")
+    draft.selectBookType(.englishOriginal)
+    XCTAssertEqual(draft.languageCode, "en")
+    draft.selectBookType(.chineseTranslation)
+    XCTAssertEqual(draft.languageCode, "")
+    XCTAssertNil(draft.writing(to: baseline).languageCode)
+
+    draft.languageCode = "zh"
+    draft.selectBookType(.englishOriginal)
+    XCTAssertEqual(draft.languageCode, "zh")
+    draft.languageCode = ""
+    XCTAssertNil(draft.writing(to: baseline).languageCode)
+  }
+
+  func testOpeningExistingDraftKeepsBlankAndSuppliedLanguages() {
+    var record = BookArchive(book: Book(title: "Book"))
+    record.bookTypeRaw = BookType.englishOriginal.rawValue
+    var draft = BookMetadataFormDraft(bookType: .englishOriginal)
+    draft.fill(from: record)
+    XCTAssertNil(draft.writing(to: record).languageCode)
+    draft.selectBookType(.chineseOriginal)
+    XCTAssertEqual(draft.writing(to: record).languageCode, "zh")
+
+    record.languageCode = "en-GB"
+    draft.fill(from: record)
+    draft.selectBookType(.chineseOriginal)
+    XCTAssertEqual(draft.writing(to: record).languageCode, "en-GB")
+  }
+
+  func testChangingTypeFillsBlankLanguageInTheSameUndoableEdit() throws {
+    let db = try LibraryDatabase.open(inMemory: true), context = db.mainContext
+    let book = Book(title: "Book")
+    book.bookTypeRaw = BookType.chineseTranslation.rawValue
+    context.insert(book); try context.save()
+    let before = BookArchive(book: book), undo = UndoManager()
+    undo.groupsByEvent = false
+    undo.beginUndoGrouping()
+    try saveType(.englishOriginal, book: book, context: context, undo: undo)
+    undo.endUndoGrouping()
+    XCTAssertEqual(book.languageCode, "en")
+    undo.undo(); XCTAssertEqual(BookArchive(book: book), before)
+    undo.redo(); XCTAssertEqual(book.languageCode, "en")
+  }
+
   func testEmptyTranslationShowsTranslatorAndOriginalTypesHideIt() {
     XCTAssertEqual(BookType.allCases.map(\.title), ["中文原版书", "英文原版书", "中文译本"])
     XCTAssertTrue(BookMetadataLayout.requiresVisible(.translators, type: .chineseTranslation))

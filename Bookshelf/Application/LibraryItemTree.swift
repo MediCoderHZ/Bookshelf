@@ -1,14 +1,35 @@
 import Foundation
+import UniformTypeIdentifiers
 
-extension AttachmentItem.Kind {
+enum AttachmentIconKind {
+  case web, pdf, epub, image, file, linkedFile
+
   var symbolName: String {
     switch self {
     case .web: "globe"
-    case .linkedFile, .externalFile: "link"
-    case .stored: "doc"
+    case .pdf: "doc.richtext"
+    case .epub: "books.vertical"
+    case .image: "photo"
+    case .file: "doc"
+    case .linkedFile: "link"
     }
   }
+}
 
+extension AttachmentItem {
+  var iconKind: AttachmentIconKind {
+    if case .web = kind { return .web }
+    let fileExtension = (name as NSString).pathExtension.lowercased()
+    if !fileExtension.isEmpty, let type = UTType(filenameExtension: fileExtension) {
+      if type.conforms(to: .pdf) { return .pdf }
+      if type.conforms(to: .epub) { return .epub }
+      if type.conforms(to: .image) { return .image }
+    }
+    return kind == .stored ? .file : .linkedFile
+  }
+}
+
+extension AttachmentItem.Kind {
   var label: String {
     switch self {
     case .web: L10n.tr("网页链接")
@@ -45,7 +66,7 @@ struct LibraryItemRow: Identifiable {
   var symbolName: String {
     if book != nil { return "book.closed" }
     if note != nil { return "note.text" }
-    return attachment?.kind.symbolName ?? "doc"
+    return attachment?.iconKind.symbolName ?? "doc"
   }
 }
 

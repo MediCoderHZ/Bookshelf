@@ -17,14 +17,11 @@ struct ContributorListField: View {
   @State private var focusToken: UUID?
   @State private var hoveredRowID: UUID?
   @State private var emptyRowHovered = false
-  @State private var showsAll = false
 
-  private static let collapsedCount = 5
   private var record: BookArchive { BookArchive(book: book) }
   private var storedValue: BookMetadataValue { .read(field, from: record) }
   private var state: BookMetadataDraft? { editing.draft(book.id, field) }
   private var rows: [ContributorNameDraft] { state?.contributorRows ?? [] }
-  private var visibleRows: [ContributorNameDraft] { showsAll ? rows : Array(rows.prefix(Self.collapsedCount)) }
   private var isReadOnly: Bool { book.deletedAt != nil }
   private var label: some View {
     Text(field.label).foregroundStyle(.secondary)
@@ -40,19 +37,17 @@ struct ContributorListField: View {
             HStack(alignment: .top, spacing: 10) { label; Spacer(minLength: 0) }
               .frame(minHeight: display.inspectorRowHeight, alignment: .top)
           }
-          ForEach(Array(people.prefix(showsAll ? people.count : Self.collapsedCount).enumerated()), id: \.offset) { _, person in
+          ForEach(Array(people.enumerated()), id: \.offset) { _, person in
             HStack(alignment: .top, spacing: 10) {
               label
               Text(person.name).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }.frame(minHeight: display.inspectorRowHeight, alignment: .top)
           }
-          expansionControl(count: people.count)
         }
       } else {
         if rows.isEmpty { emptyRow }
-        ForEach(visibleRows) { row in nameRow(row, usages: usages) }
-        expansionControl(count: rows.count)
+        ForEach(rows) { row in nameRow(row, usages: usages) }
         if let state, let message = state.errorMessage, state.isDirty {
           VStack(alignment: .leading, spacing: 6) {
             Text(message).font(display.font).foregroundStyle(.red).textSelection(.enabled)
@@ -68,7 +63,7 @@ struct ContributorListField: View {
         }
       }
     }.font(display.font).frame(maxWidth: .infinity, alignment: .leading)
-      .onAppear { reconcile(); if state?.isDirty == true { showsAll = true }; handleFocusRequest() }
+      .onAppear { reconcile(); handleFocusRequest() }
       .onChange(of: storedValue) { _, _ in reconcile() }
       .onChange(of: editing.focusRequest?.token) { _, _ in handleFocusRequest() }
   }
@@ -140,21 +135,9 @@ struct ContributorListField: View {
       .frame(width: 20, height: display.inspectorRowHeight).contentShape(Rectangle())
   }
 
-  @ViewBuilder private func expansionControl(count: Int) -> some View {
-    if count > Self.collapsedCount {
-      Button(showsAll ? L10n.tr("收起") : L10n.tr("还有 \(count - Self.collapsedCount) 位") + field.label + "…") {
-        finishCurrentEditing()
-        guard isReadOnly || commit() else { return }
-        showsAll.toggle()
-      }.buttonStyle(.plain).font(display.font).foregroundStyle(.secondary)
-        .padding(.leading, display.metadataLabelWidth + 10)
-    }
-  }
-
   private func add(after rowID: UUID?) {
     finishCurrentEditing()
     guard commit() else { return }
-    showsAll = true
     focusRowID = editing.addContributor(record, field: field, after: rowID)
     focusToken = UUID()
   }
@@ -169,13 +152,11 @@ struct ContributorListField: View {
   private func handleFocusRequest() {
     guard !isReadOnly, let request = editing.focusRequest, request.bookID == book.id, request.field == field else { return }
     reconcile()
-    showsAll = true
     focusRowID = rows.first?.id ?? editing.addContributor(record, field: field)
     focusToken = request.token
   }
   private func move(_ id: UUID, to destination: Int) {
     finishCurrentEditing()
-    showsAll = true
     editing.moveContributor(book.id, field: field, rowID: id, to: destination, context: context, undoManager: undoManager)
   }
 }

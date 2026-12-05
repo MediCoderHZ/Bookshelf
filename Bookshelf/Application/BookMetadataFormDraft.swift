@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 struct BookMetadataFormDraft {
-  var bookType: BookType?
+  private(set) var bookType: BookType?
   var originalLanguageCode = ""
   var title = ""
   var subtitle = ""
@@ -14,7 +14,21 @@ struct BookMetadataFormDraft {
   var publicationDate = ""
   var edition = ""
   var pageCount = ""
-  var languageCode = ""
+  private var explicitLanguageCode: String?
+  var languageCode: String {
+    get { explicitLanguageCode ?? bookType?.defaultLanguageCode ?? "" }
+    set { explicitLanguageCode = newValue }
+  }
+
+  init(bookType: BookType? = nil) {
+    self.bookType = bookType
+  }
+
+  mutating func selectBookType(_ type: BookType?) {
+    guard type != bookType else { return }
+    bookType = type
+    if explicitLanguageCode?.nilIfBlank == nil { explicitLanguageCode = nil }
+  }
 
   mutating func fill(from record: BookArchive, fields: Set<BookField> = Set(BookField.metadataUpdateFields)) {
     for field in fields {
@@ -49,7 +63,7 @@ struct BookMetadataFormDraft {
     }
   }
 
-  func writing(to baseline: BookArchive) -> BookArchive {
+  func writing(to baseline: BookArchive, includeLanguageDefault: Bool = true) -> BookArchive {
     var record = baseline
     record.title = title
     record.bookTypeRaw = bookType?.rawValue
@@ -63,7 +77,7 @@ struct BookMetadataFormDraft {
     }
     record.edition = edition.nilIfBlank
     record.pageCount = parsedPageCount
-    record.languageCode = languageCode.nilIfBlank
+    record.languageCode = (includeLanguageDefault ? languageCode : explicitLanguageCode)?.nilIfBlank
     let number = ISBN.normalized(isbn.folding(options: .widthInsensitive, locale: .current))
     if let number {
       if number != ISBN.normalized(record.isbn13), number != ISBN.normalized(record.isbn10) {
@@ -95,7 +109,7 @@ final class MetadataSearchDraft {
     suppliedFields = original.suppliedMetadataFields
     inheritedType = bookType
     form.fill(from: original)
-    form.bookType = bookType
+    form.selectBookType(bookType)
   }
 
   func confirmed() throws -> BookArchive {
@@ -104,7 +118,8 @@ final class MetadataSearchDraft {
     if let input = form.isbn.nilIfBlank, input != source.preferredISBN, ISBN.validatedInput(input) == nil {
       throw BookMetadataEditError.invalidISBN
     }
-    var result = form.writing(to: original)
+    // The editor supplies its own default after merging confirmed search fields.
+    var result = form.writing(to: original, includeLanguageDefault: false)
     if form.bookType == inheritedType { result.bookTypeRaw = original.bookTypeRaw }
     result = BookRecordMerge.markingManualChanges(result, comparedTo: original)
     try BookMetadataLint.formatForSave(&result)

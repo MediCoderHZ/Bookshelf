@@ -303,6 +303,7 @@ struct BookInspectorView: View {
         } else {
           BookTypePicker(selection: Binding(get: { book.bookType }, set: { type in
             guard let type else { return }
+            NSApp.keyWindow?.makeFirstResponder(nil)
             do {
               let expected = BookMetadataValue.read(.bookType, from: BookArchive(book: book))
               try BookMetadataCommands(context: modelContext, undoManager: undoManager)

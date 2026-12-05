@@ -136,7 +136,8 @@ struct BookEditorView: View {
     let fields = incoming.suppliedMetadataFields
     guard !fields.isEmpty else { return }
     let record = BookRecordMerge.applyingMetadata(incoming, to: draftRecord(), fields: fields)
-    form.fill(from: record, fields: fields)
+    if fields.contains(.bookType) { form.selectBookType(record.bookType) }
+    form.fill(from: record, fields: fields.subtracting([.bookType]))
     sourceBaseline = record
   }
 

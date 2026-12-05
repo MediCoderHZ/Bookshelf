@@ -48,7 +48,7 @@ final class LibraryItemTreeTests: XCTestCase {
       .attachment(bookID: first.id, id: web.id), .attachment(bookID: first.id, id: stored.id)])
     XCTAssertEqual(rows[1].children.map(\.id), [.attachment(bookID: second.id, id: stored.id)])
     XCTAssertEqual(rows[0].children.map(\.title), ["Note", web.name, stored.name])
-    XCTAssertEqual(rows[0].children.map(\.symbolName), ["note.text", "globe", "doc"])
+    XCTAssertEqual(rows[0].children.map(\.symbolName), ["note.text", "globe", "doc.richtext"])
     XCTAssertEqual(LibraryTableColumn.bookType.text(for: rows[0].children[1]), L10n.tr("网页链接"))
     XCTAssertEqual(LibraryTableColumn.author.text(for: rows[1].children[0]), "")
     XCTAssertEqual(rows[1].children.first?.id.attachmentReference?.bookID, second.id)
@@ -56,9 +56,25 @@ final class LibraryItemTreeTests: XCTestCase {
     let unresolved = LibraryItemTree.rows(books: [second], notes: [])
     XCTAssertEqual(unresolved[0].children.first?.id, rows[1].children.first?.id)
     XCTAssertEqual(unresolved[0].children.first?.title, L10n.tr("附件"))
+    XCTAssertEqual(unresolved[0].children.first?.symbolName, "doc")
     first.deletedAt = Date()
     XCTAssertEqual(LibraryItemTree.rows(books: [first], notes: [note], inTrash: true,
       attachmentItems: items)[0].children.map(\.id), [.note(note.id)])
+  }
+
+  func testAttachmentIconsDistinguishWebLinksAndFileFormats() {
+    let url = URL(string: "https://example.org/manual.pdf")!
+    let examples: [(String, AttachmentItem.Kind, AttachmentIconKind)] = [
+      ("manual.pdf", .web(url), .web),
+      ("Manual.PDF", .linkedFile, .pdf),
+      ("Novel.epub", .externalFile, .epub),
+      ("Cover.jpeg", .stored, .image),
+      ("Readme", .stored, .file),
+      ("Supplement.zip", .externalFile, .linkedFile),
+    ]
+    for (name, kind, expected) in examples {
+      XCTAssertEqual(AttachmentItem(id: UUID(), name: name, kind: kind).iconKind, expected, name)
+    }
   }
 
   func testSelectingAnAttachmentNeverSelectsItsParentForBookActions() {

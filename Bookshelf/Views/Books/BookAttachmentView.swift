@@ -185,7 +185,8 @@ struct BookAttachmentView: View {
     ScrollViewReader { scroll in
       List(rows, selection: $selectedAttachmentID) { item in
         HStack {
-          Image(systemName: item.kind.symbolName).accessibilityLabel(item.kind.label).foregroundStyle(.secondary)
+          AttachmentIcon(kind: item.iconKind, isSelected: selectedAttachmentID == item.id)
+            .accessibilityLabel(item.kind.label)
           Button(item.name) { open(item) }.buttonStyle(.plain).lineLimit(2)
             .help({ if case let .web(url) = item.kind { return url.absoluteString }; return L10n.tr("打开附件") }())
           Spacer()
@@ -327,7 +328,11 @@ struct BookAttachmentInspector: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       if let item {
-        Label(item.kind.label, systemImage: item.kind.symbolName).foregroundStyle(.secondary)
+        Label {
+          Text(item.kind.label).foregroundStyle(.secondary)
+        } icon: {
+          AttachmentIcon(kind: item.iconKind)
+        }
         Text(item.name).font(.title3.bold()).textSelection(.enabled)
       }
       Text(book.title).foregroundStyle(.secondary)

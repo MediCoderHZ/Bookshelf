@@ -20,9 +20,16 @@ enum BookType: String, Codable, CaseIterable, Identifiable {
     }
   }
   var isTranslation: Bool { self == .chineseTranslation }
+  var defaultLanguageCode: String? {
+    switch self {
+    case .chineseOriginal: "zh"
+    case .englishOriginal: "en"
+    case .chineseTranslation: nil
+    }
+  }
 }
 
-/// Type changes affect presentation only; all stored contributors and original-work fields survive.
+/// Choose the metadata fields shown for each type.
 enum BookMetadataLayout {
   static let informationFields: [BookField] = [
     .title, .subtitle, .originalTitle, .originalLanguage, .authors, .translators,

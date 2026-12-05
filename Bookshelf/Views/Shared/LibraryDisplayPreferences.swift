@@ -54,6 +54,28 @@ struct LibraryIcon: View {
   }
 }
 
+struct AttachmentIcon: View {
+  @Environment(\.colorScheme) private var colorScheme
+  let kind: AttachmentIconKind
+  var isSelected = false
+
+  var body: some View {
+    LibraryIcon(systemName: kind.symbolName)
+      .foregroundStyle(isSelected ? Color.primary : tint)
+  }
+
+  private var tint: Color {
+    let dark = colorScheme == .dark
+    switch kind {
+    case .web: return dark ? .blue : Color(red: 0.02, green: 0.35, blue: 0.78)
+    case .pdf: return dark ? .red : Color(red: 0.75, green: 0.16, blue: 0.23)
+    case .epub: return dark ? .purple : Color(red: 0.47, green: 0.22, blue: 0.68)
+    case .image: return dark ? .green : Color(red: 0.03, green: 0.43, blue: 0.25)
+    case .file, .linkedFile: return dark ? .teal : Color(red: 0, green: 0.42, blue: 0.48)
+    }
+  }
+}
+
 private struct LibraryDisplayMetricsKey: EnvironmentKey {
   static let defaultValue = LibraryDisplayMetrics()
 }

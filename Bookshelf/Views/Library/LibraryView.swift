@@ -138,8 +138,13 @@ struct LibraryView: View {
     Table(of: LibraryItemRow.self, selection: tableSelection, sortOrder: tableSortOrder, columnCustomization: columnCustomization) {
       TableColumn(LibraryTableColumn.title.title, sortUsing: LibraryItemSort(bookComparator: KeyPathComparator(\Book.title))) { row in
         HStack(spacing: 8) {
-          LibraryIcon(systemName: row.symbolName)
-            .foregroundStyle(row.note == nil ? Color.secondary : Color.orange)
+          if let item = row.attachment {
+            AttachmentIcon(kind: item.iconKind, isSelected: selectedAttachmentIDs.contains(row.id))
+              .accessibilityLabel(item.kind.label)
+          } else {
+            LibraryIcon(systemName: row.symbolName)
+              .foregroundStyle(row.note == nil ? Color.secondary : Color.orange)
+          }
           Text(row.title).lineLimit(1)
         }.frame(minHeight: display.tableCellHeight).help(row.title)
       }.width(min: 80, ideal: 270, max: .infinity)

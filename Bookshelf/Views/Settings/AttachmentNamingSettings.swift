@@ -115,8 +115,11 @@ private struct RenameReviewSheet: View {
       } else {
         List(plan.changes) { change in
           VStack(alignment: .leading, spacing: 4) {
-            Label(change.item.name, systemImage: change.item.kind.symbolName)
-              .foregroundStyle(.secondary)
+            Label {
+              Text(change.item.name).foregroundStyle(.secondary)
+            } icon: {
+              AttachmentIcon(kind: change.item.iconKind)
+            }
             Label(change.filename, systemImage: "arrow.turn.down.right")
           }.help(change.book.title)
         }

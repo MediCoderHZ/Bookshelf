@@ -201,6 +201,7 @@ final class LibraryReviewTests: XCTestCase {
     result.sourceURL = URL(string: "https://example.org/book")
     let draft = MetadataSearchDraft(source: result, bookType: .chineseOriginal)
     let other = MetadataSearchDraft(source: result, bookType: .chineseOriginal)
+    XCTAssertEqual(draft.form.languageCode, "zh")
     draft.form.title = "Edited"
     draft.form.edition = "Second"
     draft.form.publisher = ""
@@ -216,11 +217,13 @@ final class LibraryReviewTests: XCTestCase {
     XCTAssertEqual(edited.metadataSourceLink?.url, result.sourceURL)
     XCTAssertFalse(edited.suppliedMetadataFields.contains(.publisher))
     XCTAssertFalse(edited.suppliedMetadataFields.contains(.bookType))
+    XCTAssertFalse(edited.suppliedMetadataFields.contains(.language))
     XCTAssertEqual(BookRecordMerge.origins(edited)["title"]?.name, "手动编辑")
     XCTAssertEqual(BookRecordMerge.origins(edited)["authors"]?.name, "Catalog")
     XCTAssertEqual(try other.confirmed().title, result.title)
 
-    draft.form.bookType = .chineseTranslation
+    draft.form.selectBookType(.chineseTranslation)
+    XCTAssertEqual(draft.form.languageCode, "")
     draft.form.originalLanguageCode = "fr"
     XCTAssertEqual(try draft.confirmed().bookType, .chineseTranslation)
     XCTAssertEqual(try draft.confirmed().originalLanguageCode, "fr")
