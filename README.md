@@ -4,12 +4,12 @@ Bookshelf 是一款为 macOS 开发的开源个人藏书管理软件，参考 Zo
 
 ## 下载与运行
 
-- **Apple 芯片（M 系列）**　[下载 arm64 版 DMG](https://github.com/MediCoderHZ/Bookshelf/releases/download/v0.1.7/Bookshelf-0.1.7-macos-arm64.dmg)
-- **Intel 处理器**　[下载 x64 版 DMG](https://github.com/MediCoderHZ/Bookshelf/releases/download/v0.1.7/Bookshelf-0.1.7-macos-x64.dmg)
+- **Apple 芯片（M 系列）**　[下载 arm64 版 DMG](https://github.com/MediCoderHZ/Bookshelf/releases/download/v0.1.8/Bookshelf-0.1.8-macos-arm64.dmg)
+- **Intel 处理器**　[下载 x64 版 DMG](https://github.com/MediCoderHZ/Bookshelf/releases/download/v0.1.8/Bookshelf-0.1.8-macos-x64.dmg)
 
-Bookshelf 0.1.7（构建 16）需要 macOS 14 或更高版本。在苹果菜单  →「关于本机」查看芯片型号。打开对应的 DMG，将 Bookshelf 拖到「应用程序」，推出磁盘映像后再打开应用。[发行说明与 SHA-256 校验文件](https://github.com/MediCoderHZ/Bookshelf/releases/tag/v0.1.7)
+Bookshelf 0.1.8（构建 17）需要 macOS 14 或更高版本。在苹果菜单  →「关于本机」查看芯片型号。打开对应的 DMG，将 Bookshelf 拖到「应用程序」，推出磁盘映像后再打开应用。[发行说明与 SHA-256 校验文件](https://github.com/MediCoderHZ/Bookshelf/releases/tag/v0.1.8)
 
-**已安装 0.1.1 至 0.1.6** 的用户可打开「Bookshelf → 检查更新…」升级到 0.1.7。使用 **0.1.0** 的用户请先退出 Bookshelf，再用对应芯片的 DMG 替换原位置的应用，打开后会继续使用原有书库。[分发与更新说明](Docs/DISTRIBUTION.md)
+**已安装 0.1.1 至 0.1.7** 的用户可打开「Bookshelf → 检查更新…」升级到 0.1.8。使用 **0.1.0** 的用户请先退出 Bookshelf，再用对应芯片的 DMG 替换原位置的应用，打开后会继续使用原有书库。[分发与更新说明](Docs/DISTRIBUTION.md)
 
 ### 从源码构建
 
@@ -24,7 +24,7 @@ open ~/Applications/Bookshelf.app
 
 ## 用 Bookshelf 管理一本书
 
-1. **添加书目。** 在「＋」菜单选择中文原版书、英文原版书或中文译本。可手动录入，也可按书名、ISBN 或支持的图书详情页地址检索。选定版本后，在「核对元信息」中查看有变化的字段，勾选要采用的内容后保存。
+1. **添加书目。** 在「＋」菜单选择中文原版书、英文原版书或中文译本。可手动录入，也可按书名、ISBN 或支持的图书详情页地址检索。选定版本后，点击「填入元信息」将结果带入编辑表单，再点「保存」。
 2. **整理藏书。** 把书放进文件夹，添加主题标签。经常使用的筛选条件可以保存成智能文件夹，新加入且符合条件的书会出现在其中。
 3. **写阅读笔记。** 右键一本书，选择「新建笔记 → 从模板新建笔记 → 阅读笔记」，即可在书下记录摘录、思考和待查问题。在「插件 → 管理插件…」可以安装或停用笔记模板。[阅读笔记示例](Bookshelf/Resources/reading-notes.bookshelfplugin)
 4. **管理附件。** 从访达把文件拖到书名上，双击附件即可打开，右键可在访达中定位。想把文件集中存放，可在「设置 → 文件与数据库 → 附件保存位置」选择文件夹，Bookshelf 会把新副本存入那里，并在书库中创建软链接。

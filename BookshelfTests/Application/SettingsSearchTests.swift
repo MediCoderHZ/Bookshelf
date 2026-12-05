@@ -25,7 +25,7 @@ final class SettingsSearchTests: XCTestCase {
     XCTAssertEqual(SettingsGroup.search("  \n"), SettingsGroup.allCases)
     XCTAssertEqual(SettingsGroup.search("missing-setting-12345"), [])
     XCTAssertEqual(SettingsGroup.search("备份与恢复"), SettingsPane.backups.groups)
-    for query in ["RIS", "CSV", "书目交换", "导入与导出", "Import and Export", "书库显示", "界面密度", "字号", "Library Display", "density", "font size"] {
+    for query in ["AI 与 MCP", "MCP", "模型服务", "RIS", "CSV", "书目交换", "导入与导出", "Import and Export", "书库显示", "界面密度", "字号", "Library Display", "density", "font size"] {
       XCTAssertEqual(SettingsGroup.search(query), [], query)
     }
     XCTAssertEqual(SettingsGroup.search("撤销"), [])

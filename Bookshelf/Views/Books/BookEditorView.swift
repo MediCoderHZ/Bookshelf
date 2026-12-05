@@ -15,7 +15,6 @@ struct BookEditorView: View {
   let startWithSearch: Bool
 
   @State private var bookType: BookType?
-  @State private var hasSelectedBookType: Bool
   @State private var originalLanguageCode = ""
   @State private var title = ""
   @State private var subtitle = ""
@@ -30,13 +29,10 @@ struct BookEditorView: View {
   @State private var languageCode = ""
   @State private var hasLoaded = false
   @State private var isShowingMetadataSearch = false
-  @State private var isShowingAICompletion = false
   @State private var metadataSourceName: String?
   @State private var metadataSourceURL: String?
   @State private var metadataRetrievedAt: Date?
   @State private var metadataFieldSourcesJSON: String?
-  @State private var pendingMetadata: MetadataUpdateProposal?
-  @State private var metadataProposal: MetadataUpdateProposal?
   @State private var sourceLinks: [MetadataSourceLink] = []
   @State private var draftID = UUID()
   @State private var sourceBaseline: BookArchive?
@@ -54,7 +50,6 @@ struct BookEditorView: View {
     } else {
       _bookType = State(initialValue: initialBookType ?? (startWithSearch ? nil : .chineseOriginal))
     }
-    _hasSelectedBookType = State(initialValue: book == nil && initialBookType != nil)
   }
 
   private var canSave: Bool {
@@ -65,27 +60,17 @@ struct BookEditorView: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
-          HStack(spacing: 8) {
-            Button {
-              isShowingMetadataSearch = true
-            } label: {
-              Label(L10n.tr("按书名或 ISBN 搜索元信息…"), systemImage: "magnifyingglass")
-            }
-            if book != nil {
-              Button {
-                guard NSApp.keyWindow?.makeFirstResponder(nil) != false else { return }
-                isShowingAICompletion = true
-              } label: {
-                Label(L10n.tr("用 AI 补全元信息…"), systemImage: "sparkles")
-              }
-            }
+          Button {
+            isShowingMetadataSearch = true
+          } label: {
+            Label(L10n.tr("按书名或 ISBN 搜索元信息…"), systemImage: "magnifyingglass")
           }
 
           VStack(alignment: .leading, spacing: display.fieldSpacing) {
             metadataRow(L10n.tr("条目类型")) {
               BookTypePicker(selection: Binding(get: { bookType }, set: {
                 NSApp.keyWindow?.makeFirstResponder(nil)
-                bookType = $0; hasSelectedBookType = true
+                bookType = $0
               }))
             }
             metadataTextField(L10n.tr("标题"), text: $title)
@@ -133,16 +118,10 @@ struct BookEditorView: View {
       }
     }
 
-    .sheet(isPresented: $isShowingMetadataSearch, onDismiss: presentMetadataReview) {
+    .sheet(isPresented: $isShowingMetadataSearch) {
       BookMetadataSearchView(initialQuery: isbn.nilIfBlank ?? title) { result in
-        pendingMetadata = MetadataUpdateProposal(current: draftRecord(), incoming: BookArchive(metadata: result))
+        applyMetadata(BookArchive(metadata: result))
       }
-    }
-    .sheet(isPresented: $isShowingAICompletion, onDismiss: presentMetadataReview) {
-      AIBookCompletionView(draft: draftRecord()) { pendingMetadata = $0 }
-    }
-    .sheet(item: $metadataProposal) { proposal in
-      MetadataUpdateView(proposal: proposal) { fields in applyMetadata(proposal, fields: fields) }
     }
     .alert(
       L10n.tr("书籍信息"),
@@ -217,11 +196,6 @@ struct BookEditorView: View {
     metadataFieldSourcesJSON = book.metadataFieldSourcesJSON
   }
 
-  private func presentMetadataReview() {
-    metadataProposal = pendingMetadata
-    pendingMetadata = nil
-  }
-
   private func draftRecord() -> BookArchive {
     // Organization and notes are not edited in this form; retain their exact
     // baseline values, including tag names containing punctuation.
@@ -255,12 +229,13 @@ struct BookEditorView: View {
     return record
   }
 
-  private func applyMetadata(_ proposal: MetadataUpdateProposal, fields: Set<BookField>) {
-    if let link = proposal.sourceLink, !sourceLinks.contains(where: { $0.url == link.url }) {
+  private func applyMetadata(_ incoming: BookArchive) {
+    if let link = incoming.metadataSourceLink, !sourceLinks.contains(where: { $0.url == link.url }) {
       sourceLinks.append(link)
     }
+    let fields = incoming.suppliedMetadataFields
     guard !fields.isEmpty else { return }
-    let record = BookRecordMerge.applyingMetadata(proposal.incoming, to: proposal.current, fields: fields)
+    let record = BookRecordMerge.applyingMetadata(incoming, to: draftRecord(), fields: fields)
     for field in fields {
       switch field {
       case .bookType: bookType = record.bookType
@@ -279,7 +254,6 @@ struct BookEditorView: View {
       case .description: break
       }
     }
-    if book == nil && !hasSelectedBookType { bookType = proposal.incoming.bookType }
     metadataSourceName = record.metadataSourceName
     metadataSourceURL = record.metadataSourceURL
     metadataRetrievedAt = record.metadataRetrievedAt

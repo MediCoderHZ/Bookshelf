@@ -35,7 +35,6 @@ struct BookshelfApp: App {
         case nil: loading
         case .success(let library):
           LibraryWindowRoot(container: library.container)
-            .environment(library.ai)
             .environment(library.translators)
             .safeAreaInset(edge: .bottom) {
               VStack(spacing: 0) {
@@ -85,7 +84,7 @@ struct BookshelfApp: App {
       case nil: loading
       case .success(let library):
         LibraryUndoScope {
-          SettingsView().environment(library.ai).environmentObject(backups).environmentObject(relauncher)
+          SettingsView().environmentObject(backups).environmentObject(relauncher)
             .environmentObject(locations)
             .environment(\.locale, L10n.locale)
             .environment(library.translators)
@@ -136,7 +135,7 @@ struct BookshelfApp: App {
 
 @MainActor
 private final class LibraryStartup: ObservableObject {
-  @Published private(set) var storage: Result<(container: ModelContainer, translators: TranslatorStore, ai: AIMetadataWorkspace), Error>?
+  @Published private(set) var storage: Result<(container: ModelContainer, translators: TranslatorStore), Error>?
   private var started = false
 
   func open(locations: LibraryLocationController, backups: AutomaticBackupController) async {
@@ -148,7 +147,7 @@ private final class LibraryStartup: ObservableObject {
       let container = try await locations.openLibrary(backups: backups)
       try SmartCollectionService.retireBookTypeDefaults(in: container.mainContext)
       let translators = TranslatorStore(directory: locations.translatorDirectory, prepareDirectory: locations.migrateLegacyTranslatorsIfNeeded)
-      storage = .success((container, translators, AIMetadataWorkspace(context: container.mainContext)))
+      storage = .success((container, translators))
     } catch { storage = .failure(error) }
   }
 }

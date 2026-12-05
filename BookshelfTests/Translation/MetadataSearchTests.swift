@@ -30,11 +30,11 @@ final class MetadataSearchTests: XCTestCase {
       XCTAssertEqual(result.languageCode, "en")
       XCTAssertEqual(result.pageCount, 210)
       let current = BookArchive(book: Book(title: result.title))
-      let proposal = MetadataUpdateProposal(current: current, incoming: BookArchive(metadata: result))
-      XCTAssertEqual(proposal.sourceLink?.url, result.sourceURL)
-      XCTAssertEqual(proposal.sourceLink?.title, "Google Books · Example Edition")
-      XCTAssertTrue(proposal.defaultSelection.contains(.publicationDate))
-      XCTAssertEqual(BookRecordMerge.applyingMetadata(proposal.incoming, to: current, fields: [.publicationDate]).publicationDate, "2019-05")
+      let incoming = BookArchive(metadata: result)
+      XCTAssertEqual(incoming.metadataSourceLink?.url, result.sourceURL)
+      XCTAssertEqual(incoming.metadataSourceLink?.title, "Google Books · Example Edition")
+      XCTAssertTrue(incoming.suppliedMetadataFields.contains(.publicationDate))
+      XCTAssertEqual(BookRecordMerge.applyingMetadata(incoming, to: current, fields: [.publicationDate]).publicationDate, "2019-05")
     }
     let anonymous = MetadataSearchService(catalog: TranslatorRegistry(), host: TranslationHost(
       api: JSONBookMetadataProvider(session: session, googleBooksKey: { nil })))

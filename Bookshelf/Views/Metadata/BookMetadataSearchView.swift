@@ -69,7 +69,7 @@ struct BookMetadataSearchView: View {
           Button(L10n.tr("取消")) { reset(); dismiss() }
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button(L10n.tr("核对字段…"), action: apply)
+          Button(L10n.tr("填入元信息"), action: apply)
             .disabled(preview == nil || isResolving).keyboardShortcut(.defaultAction)
         }
       }

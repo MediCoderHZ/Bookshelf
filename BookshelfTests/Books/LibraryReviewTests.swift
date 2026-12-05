@@ -194,7 +194,7 @@ final class LibraryReviewTests: XCTestCase {
     XCTAssertNil(sources["cover"])
   }
 
-  func testMetadataReviewSeparatesBlankMissingChangedAndMatchingValues() {
+  func testSearchFillsSuppliedFieldsAndPreservesBlankOrMissingValues() {
     var current = BookArchive(book: book("Same title"))
     current.publisher = "Current publisher"
     current.subtitle = "Keep this"
@@ -206,17 +206,19 @@ final class LibraryReviewTests: XCTestCase {
     incoming.pageCount = 250
     incoming.metadataSourceName = "Catalog"
 
-    let proposal = MetadataUpdateProposal(current: current, incoming: incoming)
-    XCTAssertEqual(proposal.suppliedFields, [.title, .publisher, .edition, .pageCount])
-    XCTAssertEqual(proposal.changedFields, [.publisher, .edition, .pageCount])
-    XCTAssertEqual(proposal.defaultSelection, [.edition, .pageCount])
+    XCTAssertEqual(incoming.suppliedMetadataFields, [.title, .publisher, .edition, .pageCount])
+    let filled = BookRecordMerge.applyingMetadata(incoming, to: current, fields: incoming.suppliedMetadataFields)
+    XCTAssertEqual(filled.publisher, "Suggested publisher")
+    XCTAssertEqual(filled.pageCount, 250)
+    XCTAssertEqual(filled.subtitle, "Keep this")
+    XCTAssertEqual(BookRecordMerge.origins(filled)["publisher"]?.name, "Catalog")
     let refreshed = BookRecordMerge.applyingMetadata(incoming, to: current, fields: [.title])
     XCTAssertEqual(BookRecordMerge.origins(refreshed)["title"]?.name, "Catalog")
     XCTAssertEqual(refreshed.publisher, current.publisher)
     XCTAssertEqual(refreshed.subtitle, current.subtitle)
   }
 
-  func testMetadataReviewComparesOrderedNamesAndBothISBNValues() {
+  func testSearchAppliesOrderedNamesAndBothISBNValues() {
     let current = BookArchive(book: book("Same", isbn: "9780306406157", authors: ["A", "B"]))
     var incoming = current
     incoming.contributors = [
@@ -225,35 +227,31 @@ final class LibraryReviewTests: XCTestCase {
       ContributorArchive(name: " ", roleRaw: "translator", displayOrder: 0),
       ContributorArchive(name: "\n", roleRaw: "translator", displayOrder: 1)
     ]
-    let same = MetadataUpdateProposal(current: current, incoming: incoming)
-    XCTAssertEqual(same.suppliedFields, [.title, .authors, .isbn])
-    XCTAssertTrue(same.changedFields.isEmpty)
-    XCTAssertTrue(same.defaultSelection.isEmpty)
+    XCTAssertEqual(incoming.suppliedMetadataFields, [.title, .authors, .isbn])
 
     incoming.isbn10 = "0306406152"
     incoming.contributors = [ContributorArchive(name: "A、B", roleRaw: "author", displayOrder: 0)]
     XCTAssertEqual(BookField.isbn.value(in: current), BookField.isbn.value(in: incoming))
     XCTAssertEqual(BookField.authors.value(in: current), BookField.authors.value(in: incoming))
-    let changed = MetadataUpdateProposal(current: current, incoming: incoming)
-    XCTAssertEqual(changed.changedFields, [.authors, .isbn])
-    XCTAssertTrue(changed.defaultSelection.isEmpty)
+    let updated = BookRecordMerge.applyingMetadata(incoming, to: current, fields: incoming.suppliedMetadataFields)
+    XCTAssertEqual(updated.contributors.map(\.name), ["A、B"])
+    XCTAssertEqual(updated.isbn10, "0306406152")
+    XCTAssertEqual(updated.isbn13, current.isbn13)
     XCTAssertFalse(BookRecordMerge.differentEditions(current, incoming))
 
     incoming.contributors = [ContributorArchive(name: "B", roleRaw: "author", displayOrder: 0),
                              ContributorArchive(name: "A", roleRaw: "author", displayOrder: 1)]
-    XCTAssertTrue(MetadataUpdateProposal(current: current, incoming: incoming).changedFields.contains(.authors))
+    let reordered = BookRecordMerge.applyingMetadata(incoming, to: current, fields: incoming.suppliedMetadataFields)
+    XCTAssertEqual(reordered.contributors.map(\.name), ["B", "A"])
   }
 
-  func testMetadataReviewExcludesDescriptionsAndPreservesExistingProvenance() {
+  func testSearchExcludesDescriptionsAndPreservesExistingProvenance() {
     var current = BookArchive(book: book(""))
     var incoming = current
     incoming.bookDescription = "Catalog description"
     incoming.metadataSourceName = "Online catalog"
     XCTAssertFalse(BookField.metadataUpdateFields.contains(.description))
-    let proposal = MetadataUpdateProposal(current: current, incoming: incoming)
-    XCTAssertTrue(proposal.suppliedFields.isEmpty)
-    XCTAssertTrue(proposal.changedFields.isEmpty)
-    XCTAssertTrue(proposal.defaultSelection.isEmpty)
+    XCTAssertTrue(incoming.suppliedMetadataFields.isEmpty)
 
     current.bookDescription = "Existing description"
     current.metadataSourceName = "Original catalog"

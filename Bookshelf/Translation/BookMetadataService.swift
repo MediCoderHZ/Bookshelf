@@ -59,7 +59,7 @@ struct JSONBookMetadataProvider: BookMetadataProvider {
   private let session: URLSession
   private let googleBooksKey: @Sendable () throws -> String?
 
-  init(session: URLSession? = nil, googleBooksKey: @escaping @Sendable () throws -> String? = { try ServiceCredential.googleBooks.read() }) {
+  init(session: URLSession? = nil, googleBooksKey: @escaping @Sendable () throws -> String? = { try GoogleBooksCredential.read() }) {
     self.googleBooksKey = googleBooksKey
     if let session {
       self.session = session

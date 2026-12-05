@@ -51,7 +51,7 @@ final class WebMetadataTranslatorTests: XCTestCase {
     XCTAssertNil(result.publicationDate)
   }
 
-  func testPublicationTimeIsOfferedInMetadataReviewAndAppliedWithSourcePrecision() throws {
+  func testSearchAppliesPublicationTimeWithSourcePrecision() throws {
     let result = try book("""
       <h1>飞奔的物种</h1><div id="info">
       <span class="pl">出版时间:</span> 2019-5<br/>
@@ -59,10 +59,9 @@ final class WebMetadataTranslatorTests: XCTestCase {
       </div>
       """)
     let current = BookArchive(book: Book(title: result.title))
-    let proposal = MetadataUpdateProposal(current: current, incoming: BookArchive(metadata: result))
-    XCTAssertTrue(proposal.changedFields.contains(.publicationDate))
-    XCTAssertTrue(proposal.defaultSelection.contains(.publicationDate))
-    let updated = BookRecordMerge.applyingMetadata(proposal.incoming, to: current, fields: [.publicationDate])
+    let incoming = BookArchive(metadata: result)
+    XCTAssertTrue(incoming.suppliedMetadataFields.contains(.publicationDate))
+    let updated = BookRecordMerge.applyingMetadata(incoming, to: current, fields: [.publicationDate])
     XCTAssertEqual(updated.publicationDate, "2019-5")
   }
 

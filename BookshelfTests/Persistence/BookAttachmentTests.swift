@@ -322,9 +322,7 @@ final class BookAttachmentTests: XCTestCase {
     var result = draft
     result.metadataSourceName = "Open Library"
     result.metadataSourceURL = "https://openlibrary.org/books/OL123M"
-    let review = MetadataUpdateProposal(current: draft, incoming: result)
-    XCTAssertTrue(review.changedFields.isEmpty)
-    let first = try XCTUnwrap(review.sourceLink)
+    let first = try XCTUnwrap(result.metadataSourceLink)
     try save.save(draft, expected: nil, sourceLinks: [first, first])
     let book = try XCTUnwrap(context.fetch(FetchDescriptor<Book>()).first)
     let firstID = try XCTUnwrap(book.attachmentIDs?.first)

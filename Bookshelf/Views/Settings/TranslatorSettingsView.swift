@@ -23,7 +23,7 @@ struct TranslatorSettingsView: View {
             if descriptor.id == TranslatorScript.googleBooks.id {
               Button(L10n.tr("API 密钥…")) {
                 do {
-                  googleKey = try ServiceCredential.googleBooks.read() ?? ""
+                  googleKey = try GoogleBooksCredential.read() ?? ""
                   editingGoogleKey = true
                 } catch { errorMessage = error.localizedDescription }
               }
@@ -65,8 +65,8 @@ struct TranslatorSettingsView: View {
           Button(L10n.tr("保存")) {
             let key = googleKey.trimmingCharacters(in: .whitespacesAndNewlines)
             do {
-              if key.isEmpty { try ServiceCredential.googleBooks.remove() }
-              else { try ServiceCredential.googleBooks.save(key) }
+              if key.isEmpty { try GoogleBooksCredential.remove() }
+              else { try GoogleBooksCredential.save(key) }
               editingGoogleKey = false
             } catch { editingGoogleKey = false; errorMessage = error.localizedDescription }
           }.keyboardShortcut(.defaultAction)
