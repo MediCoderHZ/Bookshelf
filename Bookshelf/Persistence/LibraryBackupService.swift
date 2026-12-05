@@ -23,6 +23,11 @@ struct LibraryImportSummary {
 @MainActor
 enum LibraryBackupService {
   static func exportData(from modelContext: ModelContext) throws -> Data {
+    try exportData(from: modelContext, attachments: { try BookAttachmentStore(context: modelContext) })
+  }
+
+  /// The caller owns this context on the current executor, including a backup worker's read-only snapshot.
+  nonisolated static func exportData(from modelContext: ModelContext, attachments: () throws -> BookAttachmentStore) throws -> Data {
     let books = try modelContext.fetch(
       FetchDescriptor<Book>(sortBy: [SortDescriptor(\Book.addedAt, order: .reverse)])
     )
@@ -30,7 +35,7 @@ enum LibraryBackupService {
     let files: [PortableAttachment]?
     if ids.isEmpty { files = nil }
     else {
-      let store = try BookAttachmentStore(context: modelContext)
+      let store = try attachments()
       files = try ids.sorted { $0.uuidString < $1.uuidString }.map(store.portable)
     }
     let archive = LibraryArchive(
@@ -49,7 +54,7 @@ enum LibraryBackupService {
     return try encoder.encode(archive)
   }
 
-  static func decode(_ data: Data) throws -> LibraryArchive {
+  nonisolated static func decode(_ data: Data) throws -> LibraryArchive {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     let archive = try decoder.decode(LibraryArchive.self, from: RetiredReadingData.cleanBackup(data))

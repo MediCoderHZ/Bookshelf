@@ -25,7 +25,7 @@ struct AutomaticBackupSettings: View {
           .textSelection(.enabled)
       }
       HStack(spacing: 12) {
-        Button(L10n.tr("立即备份")) { _ = try? backups.create() }
+        Button(L10n.tr("立即备份")) { Task { _ = try? await backups.create() } }.disabled(backups.activeBackups > 0)
         Button(L10n.tr("查看历史备份…"), action: onHistory)
       }
       if let message = backups.lastError {
@@ -49,7 +49,7 @@ struct AutomaticBackupHistoryView: View {
       HStack {
         Text(L10n.tr("历史备份")).font(.title2)
         Spacer()
-        Button(L10n.tr("刷新")) { backups.refresh() }
+        Button(L10n.tr("刷新")) { Task { await backups.refresh() } }
       }
       Text(backups.store.directory.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
       List(backups.entries) { entry in
@@ -66,11 +66,11 @@ struct AutomaticBackupHistoryView: View {
             Spacer()
             if entry.hasJSON {
               Button(L10n.tr("导出…")) { perform {
-                exportDocument = LibraryBackupDocument(data: try backups.store.archiveData(for: entry))
+                exportDocument = LibraryBackupDocument(data: try await backups.archiveData(for: entry))
                 isExporting = true
               } }
               Button(L10n.tr("恢复…")) { perform {
-                onRestore(try backups.store.archiveData(for: entry)); dismiss()
+                onRestore(try await backups.archiveData(for: entry)); dismiss()
               } }
             }
             Button(L10n.tr("显示文件")) {
@@ -84,26 +84,35 @@ struct AutomaticBackupHistoryView: View {
       HStack { Spacer(); Button(L10n.tr("完成")) { dismiss() }.keyboardShortcut(.cancelAction) }
     }
     .padding(20).frame(width: 700, height: 500)
-    .onAppear { backups.refresh() }
+    .task { await backups.refresh() }
     .fileExporter(isPresented: $isExporting, document: exportDocument, contentType: .json,
       defaultFilename: L10n.tr("Bookshelf 历史备份")) { result in
       if case .failure(let error) = result { errorMessage = error.localizedDescription }
     }
   }
-  private func perform(_ action: () throws -> Void) {
-    do { try action(); errorMessage = nil } catch { errorMessage = error.localizedDescription }
+  private func perform(_ action: @escaping @MainActor () async throws -> Void) {
+    Task {
+      do { try await action(); errorMessage = nil } catch { errorMessage = error.localizedDescription }
+    }
   }
 }
 
 struct AutomaticBackupWarning: View {
   @ObservedObject var backups: AutomaticBackupController
+  @ObservedObject var updater: AppUpdater
   var body: some View {
-    if let message = backups.lastError {
+    if updater.preparingBackup {
+      ProgressView(L10n.tr("正在创建并校验升级前备份…")).controlSize(.small).padding(8)
+    } else if let message = backups.lastError {
       HStack {
         Image(systemName: "exclamationmark.triangle")
         Text(L10n.tr("自动备份未完成：") + message).font(.caption).textSelection(.enabled)
         Spacer()
-        Button(L10n.tr("重试备份")) { _ = try? backups.create() }
+        if updater.installationPaused {
+          Button(L10n.tr("重试更新"), action: updater.checkForUpdates)
+        } else {
+          Button(L10n.tr("重试备份")) { Task { _ = try? await backups.create() } }.disabled(backups.activeBackups > 0)
+        }
       }.padding(8).background(.yellow.opacity(0.12))
     }
   }

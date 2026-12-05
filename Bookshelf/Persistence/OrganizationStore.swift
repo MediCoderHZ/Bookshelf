@@ -3,12 +3,12 @@ import SwiftData
 
 @MainActor
 enum OrganizationStore {
-  static func collections(in context: ModelContext, ids: Set<UUID>? = nil) throws -> [UUID: ManualCollectionRecord] {
+  nonisolated static func collections(in context: ModelContext, ids: Set<UUID>? = nil) throws -> [UUID: ManualCollectionRecord] {
     let records = try context.fetch(FetchDescriptor<BookCollection>())
       .filter { !$0.isSmart && (ids == nil || ids!.contains($0.id)) }.map(ManualCollectionRecord.init)
     return Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
   }
-  static func notes(in context: ModelContext, ids: Set<UUID>? = nil) throws -> [UUID: NoteRecord] {
+  nonisolated static func notes(in context: ModelContext, ids: Set<UUID>? = nil) throws -> [UUID: NoteRecord] {
     let records = try context.fetch(FetchDescriptor<LibraryNote>())
       .filter { ids == nil || ids!.contains($0.id) }.map(NoteRecord.init)
     return Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })

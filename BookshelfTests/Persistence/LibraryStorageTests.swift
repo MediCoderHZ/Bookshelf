@@ -43,9 +43,9 @@ final class LibraryStorageTests: XCTestCase {
     return try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
   }
 
-  func testMigrationIncludesEditsAfterSelectionPreservesSourceAndPersistsLocation() throws {
+  func testMigrationIncludesEditsAfterSelectionPreservesSourceAndPersistsLocation() async throws {
     let root = try root(), original = controller(root), backup = backups(root)
-    let container = try original.openLibrary(backups: backup); try seed(container.mainContext)
+    let container = try await original.openLibrary(backups: backup); try seed(container.mainContext)
     let target = try directory(root, "自定义 '书库'")
     try original.requestDirectory(target)
     XCTAssertFalse(FileManager.default.fileExists(atPath: target.appendingPathComponent("default.store").path))
@@ -53,7 +53,7 @@ final class LibraryStorageTests: XCTestCase {
     note.body = "选择目录之后继续编辑"; try container.mainContext.save()
     let before = try archive(container.mainContext)
     let restarted = controller(root), nextBackup = backups(root)
-    let migrated = try restarted.openLibrary(backups: nextBackup)
+    let migrated = try await restarted.openLibrary(backups: nextBackup)
     XCTAssertEqual(restarted.currentStoreURL, target.appendingPathComponent("default.store"))
     XCTAssertNil(restarted.pendingDirectory); XCTAssertNil(restarted.locationError)
     XCTAssertEqual(try archive(migrated.mainContext), before)
@@ -62,13 +62,13 @@ final class LibraryStorageTests: XCTestCase {
     XCTAssertTrue(nextBackup.entries.contains { $0.kind == .beforeMigration })
     _ = try LibraryIntegrity.checkRecords(in: migrated.mainContext)
     let another = controller(root)
-    let reopened = try another.openLibrary(backups: backups(root))
+    let reopened = try await another.openLibrary(backups: backups(root))
     XCTAssertEqual(another.currentStoreURL, restarted.currentStoreURL)
     XCTAssertEqual(try archive(reopened.mainContext), before)
     // Ongoing backups must use the active custom store, not the retained source.
     let updated = try XCTUnwrap(migrated.mainContext.fetch(FetchDescriptor<LibraryNote>()).first)
     updated.body = "新位置最新正文"; try migrated.mainContext.save()
-    let entry = try nextBackup.create()
+    let entry = try await nextBackup.create()
     let exported = try LibraryBackupService.decode(nextBackup.store.archiveData(for: entry))
     XCTAssertEqual(exported.libraryNotes?.first?.body, "新位置最新正文")
     let snapshot = nextBackup.store.directory.appendingPathComponent(entry.directoryName + "/default.store")
@@ -76,9 +76,9 @@ final class LibraryStorageTests: XCTestCase {
     XCTAssertEqual(try copy.mainContext.fetch(FetchDescriptor<LibraryNote>()).first?.body, "新位置最新正文")
   }
 
-  func testManagedAttachmentsMoveWithLibraryAndRemainInVerifiedUpgradeBackup() throws {
+  func testManagedAttachmentsMoveWithLibraryAndRemainInVerifiedUpgradeBackup() async throws {
     let root = try root(), first = controller(root), backup = backups(root)
-    let original = try first.openLibrary(backups: backup), ctx = original.mainContext
+    let original = try await first.openLibrary(backups: backup), ctx = original.mainContext
     try seed(ctx)
     let book = try XCTUnwrap(ctx.fetch(FetchDescriptor<Book>()).first)
     let file = root.appendingPathComponent("source.pdf"), data = Data("PDF contents".utf8)
@@ -88,7 +88,7 @@ final class LibraryStorageTests: XCTestCase {
     let target = try directory(root, "migrated")
     try first.requestDirectory(target)
     let reopened = controller(root)
-    let dest = try reopened.openLibrary(backups: backup)
+    let dest = try await reopened.openLibrary(backups: backup)
     XCTAssertEqual(reopened.currentStoreURL.deletingLastPathComponent().path, target.path)
     XCTAssertEqual(try BookAttachmentStore(context: dest.mainContext).portable(id).contents, data)
     XCTAssertEqual(try BookAttachmentStore(context: ctx).portable(id).contents, data)
@@ -96,9 +96,9 @@ final class LibraryStorageTests: XCTestCase {
     XCTAssertTrue(snapshot.files.keys.contains { $0.hasPrefix("attachments/" + id.uuidString + "/file/") })
   }
 
-  func testExternalAttachmentMigrationPreservesLinksAndBackupRecoversOfflineFiles() throws {
+  func testExternalAttachmentMigrationPreservesLinksAndBackupRecoversOfflineFiles() async throws {
     let library = try root(), external = try root(), manager = controller(library), backup = backups(library)
-    let original = try manager.openLibrary(backups: backup)
+    let original = try await manager.openLibrary(backups: backup)
     defer { withExtendedLifetime(original) {} }
     let context = original.mainContext
     let book = Book(title: "A Book")
@@ -111,14 +111,14 @@ final class LibraryStorageTests: XCTestCase {
     let id = try XCTUnwrap(book.attachmentIDs?.first)
     let portable = try BookAttachmentStore(context: context).portable(id)
     XCTAssertEqual(portable.contents, bytes)
-    let archive = try backup.store.archiveData(for: backup.create())
+    let archive = try await backup.store.archiveData(for: backup.create())
     XCTAssertEqual(try LibraryBackupService.decode(archive).attachmentFiles, [portable])
 
     let child = try directory(external, "subfolder")
     XCTAssertThrowsError(try manager.requestDirectory(child))
     let target = try directory(library, "migrated")
     try manager.requestDirectory(target)
-    let moved = controller(library), migrated = try moved.openLibrary(backups: backup)
+    let moved = controller(library), migrated = try await moved.openLibrary(backups: backup)
     XCTAssertNil(moved.locationError)
     XCTAssertEqual(moved.currentStoreURL.deletingLastPathComponent().path, target.path)
     let destinationPreference = try XCTUnwrap(AttachmentFolderPreferences(database: moved.currentStoreURL).reference())
@@ -157,9 +157,9 @@ final class LibraryStorageTests: XCTestCase {
     XCTAssertEqual(restored.attachmentIDs, ids)
   }
 
-  func testPendingMoveOnUpgradeCarriesEditedTranslatorAndRulesToEachNewLibraryDirectory() throws {
+  func testPendingMoveOnUpgradeCarriesEditedTranslatorAndRulesToEachNewLibraryDirectory() async throws {
     let root = try root(), first = controller(root)
-    let original = try first.openLibrary(backups: backups(root))
+    let original = try await first.openLibrary(backups: backups(root))
     try seed(original.mainContext)
     let legacy = try directory(root, "Support/Translators")
     let rule = TranslatorRule.example
@@ -174,7 +174,7 @@ final class LibraryStorageTests: XCTestCase {
     try edit.write(to: script, atomically: true, encoding: .utf8)
 
     let moved = controller(root)
-    let library = try moved.openLibrary(backups: backups(root))
+    let library = try await moved.openLibrary(backups: backups(root))
     XCTAssertEqual(try archive(library.mainContext), try archive(original.mainContext))
     XCTAssertEqual(moved.translatorDirectory.path, target.appendingPathComponent("translators").path)
     let suite = UUID().uuidString, defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -192,7 +192,7 @@ final class LibraryStorageTests: XCTestCase {
     let targetB = try directory(root, "library-B")
     try moved.requestDirectory(targetB)
     let reopened = controller(root)
-    _ = try reopened.openLibrary(backups: backups(root))
+    _ = try await reopened.openLibrary(backups: backups(root))
     let next = TranslatorStore(directory: reopened.translatorDirectory, defaults: defaults, prepareDirectory: reopened.migrateLegacyTranslatorsIfNeeded)
     XCTAssertEqual(next.directory.path, targetB.appendingPathComponent("translators").path)
     XCTAssertEqual(try String(contentsOf: XCTUnwrap(next.scriptFile(for: "douban-books")), encoding: .utf8), nextEdit)
@@ -200,9 +200,9 @@ final class LibraryStorageTests: XCTestCase {
     XCTAssertTrue(FileManager.default.fileExists(atPath: ruleFile.path))
   }
 
-  func testExistingLibraryTranslatorFilesWinDuringOneTimeMerge() throws {
+  func testExistingLibraryTranslatorFilesWinDuringOneTimeMerge() async throws {
     let root = try root(), manager = controller(root)
-    _ = try manager.openLibrary(backups: backups(root))
+    _ = try await manager.openLibrary(backups: backups(root))
     let legacy = try directory(root, "Support/Translators")
     let active = try directory(root, "translators")
     let oldNotes = try directory(legacy, "notes"), newNotes = try directory(active, "notes")
@@ -215,14 +215,14 @@ final class LibraryStorageTests: XCTestCase {
     XCTAssertEqual(try Data(contentsOf: newNotes.appendingPathComponent("extra.txt")), Data("extra".utf8))
     try FileManager.default.removeItem(at: newNotes.appendingPathComponent("extra.txt"))
     let restarted = controller(root)
-    _ = try restarted.openLibrary(backups: backups(root))
+    _ = try await restarted.openLibrary(backups: backups(root))
     try restarted.migrateLegacyTranslatorsIfNeeded()
     XCTAssertFalse(FileManager.default.fileExists(atPath: newNotes.appendingPathComponent("extra.txt").path))
   }
 
-  func testTranslatorCopyFailureLeavesOriginalLibraryActiveAndCanBeRetried() throws {
+  func testTranslatorCopyFailureLeavesOriginalLibraryActiveAndCanBeRetried() async throws {
     let root = try root(), manager = controller(root)
-    _ = try manager.openLibrary(backups: backups(root))
+    _ = try await manager.openLibrary(backups: backups(root))
     let folder = try directory(root, "translators"), nested = try directory(folder, "nested")
     XCTAssertThrowsError(try manager.requestDirectory(nested))
     let target = try directory(root, "next")
@@ -231,22 +231,22 @@ final class LibraryStorageTests: XCTestCase {
     try FileManager.default.moveItem(at: folder, to: saved)
     try Data("occupied".utf8).write(to: folder)
     let failed = controller(root)
-    _ = try failed.openLibrary(backups: backups(root))
+    _ = try await failed.openLibrary(backups: backups(root))
     XCTAssertEqual(failed.currentStoreURL, manager.currentStoreURL)
     XCTAssertNotNil(failed.locationError)
     XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: target.path).isEmpty)
     try FileManager.default.removeItem(at: folder)
     try FileManager.default.moveItem(at: saved, to: folder)
     let retried = controller(root)
-    _ = try retried.openLibrary(backups: backups(root))
+    _ = try await retried.openLibrary(backups: backups(root))
     XCTAssertNil(retried.locationError)
     XCTAssertEqual(retried.currentStoreURL, target.appendingPathComponent("default.store"))
     XCTAssertTrue(FileManager.default.fileExists(atPath: target.appendingPathComponent("translators/nested").path))
   }
 
-  func testCancelAndOccupiedDestinationDoNotMoveOrOverwrite() throws {
+  func testCancelAndOccupiedDestinationDoNotMoveOrOverwrite() async throws {
     let root = try root(), manager = controller(root)
-    let container = try manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
+    let container = try await manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
     XCTAssertThrowsError(try manager.requestDirectory(root))
     let target = try directory(root, "target")
     let keep = target.appendingPathComponent("keep.txt"); try Data("keep".utf8).write(to: keep)
@@ -255,79 +255,79 @@ final class LibraryStorageTests: XCTestCase {
     let empty = try directory(root, "empty")
     try manager.requestDirectory(empty); try manager.cancelDirectoryChange()
     let reopened = controller(root)
-    _ = try reopened.openLibrary(backups: backups(root))
+    _ = try await reopened.openLibrary(backups: backups(root))
     XCTAssertNil(reopened.pendingDirectory)
     XCTAssertEqual(reopened.currentStoreURL, root.appendingPathComponent("default.store"))
     XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: empty.path).isEmpty)
   }
 
-  func testDestinationOccupiedAfterSelectionFallsBackToOriginalWithError() throws {
+  func testDestinationOccupiedAfterSelectionFallsBackToOriginalWithError() async throws {
     let root = try root(), manager = controller(root)
-    let container = try manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
+    let container = try await manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
     let target = try directory(root, "target"); try manager.requestDirectory(target)
     let sentinel = target.appendingPathComponent("default.store"); try Data("do not overwrite".utf8).write(to: sentinel)
     let reopened = controller(root)
-    let original = try reopened.openLibrary(backups: backups(root))
+    let original = try await reopened.openLibrary(backups: backups(root))
     XCTAssertNotNil(reopened.locationError); XCTAssertNotNil(reopened.pendingDirectory)
     XCTAssertEqual(reopened.currentStoreURL, root.appendingPathComponent("default.store"))
     XCTAssertEqual(try archive(original.mainContext), try archive(container.mainContext))
     XCTAssertEqual(try String(contentsOf: sentinel, encoding: .utf8), "do not overwrite")
   }
 
-  func testUnavailableCustomDirectoryNeverFallsBackToDefaultOrCreatesEmptyLibrary() throws {
+  func testUnavailableCustomDirectoryNeverFallsBackToDefaultOrCreatesEmptyLibrary() async throws {
     let root = try root(), manager = controller(root)
-    let container = try manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
+    let container = try await manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
     let target = try directory(root, "target"); try manager.requestDirectory(target)
-    _ = try controller(root).openLibrary(backups: backups(root))
-    XCTAssertThrowsError(try controller(root, access: { _ in false }).openLibrary(backups: backups(root)))
+    _ = try await controller(root).openLibrary(backups: backups(root))
+    await assertAsyncThrows { _ = try await controller(root, access: { _ in false }).openLibrary(backups: backups(root)) }
     try FileManager.default.moveItem(at: target, to: root.appendingPathComponent("disconnected"))
-    XCTAssertThrowsError(try controller(root).openLibrary(backups: backups(root)))
+    await assertAsyncThrows { _ = try await controller(root).openLibrary(backups: backups(root)) }
     XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
   }
 
-  func testMalformedLocationConfigurationDoesNotOpenDefaultStore() throws {
+  func testMalformedLocationConfigurationDoesNotOpenDefaultStore() async throws {
     let root = try root()
     let support = try directory(root, "Support")
     try Data("broken".utf8).write(to: support.appendingPathComponent("LibraryLocation.json"))
-    XCTAssertThrowsError(try controller(root).openLibrary(backups: backups(root)))
+    await assertAsyncThrows { _ = try await controller(root).openLibrary(backups: backups(root)) }
     XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("default.store").path))
   }
 
-  func testPreviouslyOpenedDefaultLibraryIsNotRecreatedIfItsFileGoesMissing() throws {
+  func testPreviouslyOpenedDefaultLibraryIsNotRecreatedIfItsFileGoesMissing() async throws {
     let root = try root(), manager = controller(root)
-    _ = try manager.openLibrary(backups: backups(root))
+    _ = try await manager.openLibrary(backups: backups(root))
     let source = root.appendingPathComponent("default.store")
     try FileManager.default.moveItem(at: source, to: root.appendingPathComponent("preserved.store"))
-    XCTAssertThrowsError(try controller(root).openLibrary(backups: backups(root)))
+    await assertAsyncThrows { _ = try await controller(root).openLibrary(backups: backups(root)) }
     XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
   }
 
-  func testFailedMigrationBackupKeepsSourceActiveAndDestinationEmpty() throws {
+  func testFailedMigrationBackupKeepsSourceActiveAndDestinationEmpty() async throws {
     let root = try root(), manager = controller(root)
-    let container = try manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
+    let container = try await manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
     let target = try directory(root, "target"); try manager.requestDirectory(target)
     let blocker = root.appendingPathComponent("blocked-backups"); try Data("blocked".utf8).write(to: blocker)
     let failedBackups = backups(root, directory: blocker)
     // Skip the separate version-opening backup to reach the relocation backup.
     failedBackups.attach(context: container.mainContext, storeURL: manager.currentStoreURL)
     let restarted = controller(root)
-    let original = try restarted.openLibrary(backups: failedBackups)
+    let original = try await restarted.openLibrary(backups: failedBackups)
     XCTAssertEqual(restarted.currentStoreURL, root.appendingPathComponent("default.store"))
     XCTAssertNotNil(restarted.locationError)
     XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: target.path).isEmpty)
     XCTAssertEqual(try archive(original.mainContext), try archive(container.mainContext))
   }
 
-  func testMissingOrEmptyCustomDatabaseIsNotReinitialized() throws {
+  func testMissingOrEmptyCustomDatabaseIsNotReinitialized() async throws {
     let root = try root(), target = try directory(root, "custom"), support = try directory(root, "Support")
     let record = LibraryDirectoryReference(path: target.path, bookmark: Data(target.path.utf8))
     try JSONEncoder().encode(LibraryLocationConfiguration(active: record))
       .write(to: support.appendingPathComponent("LibraryLocation.json"))
-    XCTAssertThrowsError(try controller(root).openLibrary(backups: backups(root)))
+    await assertAsyncThrows { _ = try await controller(root).openLibrary(backups: backups(root)) }
     let file = target.appendingPathComponent("default.store")
     XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     try Data().write(to: file)
-    XCTAssertThrowsError(try controller(root).openLibrary(backups: backups(root)))
+    await assertAsyncThrows { _ = try await controller(root).openLibrary(backups: backups(root)) }
     XCTAssertEqual(try Data(contentsOf: file), Data())
   }
 
@@ -348,9 +348,9 @@ final class LibraryStorageTests: XCTestCase {
     XCTAssertFalse(FileManager.default.fileExists(atPath: absent.path))
   }
 
-  func testIntegrityReportsOrphanNotesAndRelationshipsWithoutRepairing() throws {
+  func testIntegrityReportsOrphanNotesAndRelationshipsWithoutRepairing() async throws {
     let root = try root(), manager = controller(root)
-    let container = try manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
+    let container = try await manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
     XCTAssertEqual(try LibraryIntegrity.checkRecords(in: container.mainContext).books, 1)
     let note = try XCTUnwrap(container.mainContext.fetch(FetchDescriptor<LibraryNote>()).first)
     note.parentBookID = UUID(); try container.mainContext.save()
@@ -365,7 +365,7 @@ final class LibraryStorageTests: XCTestCase {
 
   func testIntegrityActionDoesNotCommitPendingEdits() async throws {
     let root = try root(), manager = controller(root)
-    let container = try manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
+    let container = try await manager.openLibrary(backups: backups(root)); try seed(container.mainContext)
     await manager.checkIntegrity()
     XCTAssertTrue(manager.integrityPassed); XCTAssertNotNil(manager.integrityMessage)
     container.mainContext.insert(Book(title: "尚未保存"))

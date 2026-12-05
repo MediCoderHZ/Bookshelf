@@ -38,7 +38,7 @@ enum SmartCollectionService {
     preferences.set(true, forKey: key)
   }
 
-  static func snapshots(in context: ModelContext, ids: Set<UUID>? = nil) throws -> [UUID: SmartCollectionArchive] {
+  nonisolated static func snapshots(in context: ModelContext, ids: Set<UUID>? = nil) throws -> [UUID: SmartCollectionArchive] {
     let collections = try context.fetch(FetchDescriptor<BookCollection>()).filter { $0.isSmart && (ids == nil || ids!.contains($0.id)) }
     return try Dictionary(uniqueKeysWithValues: collections.map { ($0.id, try SmartCollectionArchive($0)) })
   }

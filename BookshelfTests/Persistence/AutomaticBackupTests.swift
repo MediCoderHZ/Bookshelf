@@ -34,10 +34,10 @@ final class AutomaticBackupTests: XCTestCase {
     return result
   }
 
-  func testJSONBackupRestoresBooksTrashNotesAndAssociationsIntoEmptyLibrary() throws {
+  func testJSONBackupRestoresBooksTrashNotesAndAssociationsIntoEmptyLibrary() async throws {
     let ctx = try context(), root = try root(), controller = controller(root, context: ctx)
     let before = try LibraryBackupService.decode(LibraryBackupService.exportData(from: ctx))
-    let entry = try controller.create()
+    let entry = try await controller.create()
     let data = try controller.store.archiveData(for: entry)
     let target = try LibraryDatabase.open(inMemory: true); containers.append(target)
     _ = try LibraryBackupService.importData(data, into: target.mainContext)
@@ -49,28 +49,28 @@ final class AutomaticBackupTests: XCTestCase {
     XCTAssertEqual(try LibraryBackupService.decode(LibraryBackupService.exportData(from: ctx)).libraryNotes, before.libraryNotes)
   }
 
-  func testScheduleCatchesUpOnRestartWithoutDuplicatingRecentBackup() throws {
+  func testScheduleCatchesUpOnRestartWithoutDuplicatingRecentBackup() async throws {
     let ctx = try context(), root = try root(), prefs = preferences()
     let first = controller(root, context: ctx, prefs: prefs), now = Date()
-    first.checkIfDue(now: now)
-    first.checkIfDue(now: now.addingTimeInterval(3599))
+    await first.checkIfDue(now: now)
+    await first.checkIfDue(now: now.addingTimeInterval(3599))
     XCTAssertEqual(first.entries.count, 1)
     let restarted = controller(root, context: ctx, prefs: prefs)
-    restarted.checkIfDue(now: now.addingTimeInterval(3600))
+    await restarted.checkIfDue(now: now.addingTimeInterval(3600))
     XCTAssertEqual(restarted.entries.count, 2)
-    restarted.checkIfDue(now: now.addingTimeInterval(3601))
+    await restarted.checkIfDue(now: now.addingTimeInterval(3601))
     XCTAssertEqual(restarted.entries.count, 2)
   }
 
-  func testDisablingScheduleDoesNotDisableManualOrUpgradeBackups() throws {
+  func testDisablingScheduleDoesNotDisableManualOrUpgradeBackups() async throws {
     let c = controller(try root(), context: try context())
     c.isEnabled = false
-    c.checkIfDue()
+    await c.checkIfDue()
     XCTAssertTrue(c.entries.isEmpty)
-    _ = try c.create()
-    try c.prepareForUpdate()
+    _ = try await c.create()
+    try await c.prepareForUpdate()
     XCTAssertEqual(Set(c.entries.map(\.kind)), [.manual, .beforeUpdate])
-    XCTAssertTrue(c.upgradePending)
+    XCTAssertEqual(c.entries.first?.kind, .beforeUpdate)
   }
 
   func testRetentionSeparatesUpgradeHistoryAndPreservesUnrelatedFiles() throws {
@@ -91,21 +91,21 @@ final class AutomaticBackupTests: XCTestCase {
     XCTAssertEqual(try String(contentsOf: unrelated, encoding: .utf8), "keep")
   }
 
-  func testCorruptedBackupIsNeitherRestoredNorPruned() throws {
+  func testCorruptedBackupIsNeitherRestoredNorPruned() async throws {
     let c = controller(try root(), context: try context())
-    let entry = try c.create()
+    let entry = try await c.create()
     let folder = c.store.directory.appendingPathComponent(entry.directoryName)
     try Data("corrupted".utf8).write(to: folder.appendingPathComponent("library.json"))
     XCTAssertThrowsError(try c.store.archiveData(for: entry))
-    for _ in 0..<3 { _ = try c.create() }
+    for _ in 0..<3 { _ = try await c.create() }
     try c.store.prune(regularLimit: 1)
     XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path))
     XCTAssertEqual(try c.store.entries().count, 1)
   }
 
-  func testFailedBackupPreservesOldVersionsAndRemovesOnlyItsStagingDirectory() throws {
+  func testFailedBackupPreservesOldVersionsAndRemovesOnlyItsStagingDirectory() async throws {
     let root = try root(), ctx = try context(), c = controller(root, context: ctx)
-    let entry = try c.create()
+    let entry = try await c.create()
     let corrupt = root.appendingPathComponent("broken.store")
     try Data("not SQLite".utf8).write(to: corrupt)
     XCTAssertThrowsError(try c.store.create(kind: .beforeUpdate, data: LibraryBackupService.exportData(from: ctx),
@@ -114,10 +114,10 @@ final class AutomaticBackupTests: XCTestCase {
     XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: c.store.directory.path).contains { $0.hasPrefix(".pending-") })
   }
 
-  func testUncommittedModelChangesAreNotSavedByBackup() throws {
+  func testUncommittedModelChangesAreNotSavedByBackup() async throws {
     let ctx = try context(), c = controller(try root(), context: ctx)
     ctx.insert(Book(title: "未确认的表单"))
-    XCTAssertThrowsError(try c.create())
+    await assertAsyncThrows { _ = try await c.create() }
     XCTAssertTrue(ctx.hasChanges); XCTAssertTrue(c.entries.isEmpty)
     ctx.rollback()
     XCTAssertEqual(try ctx.fetch(FetchDescriptor<Book>()).count, 2)
@@ -155,7 +155,7 @@ final class AutomaticBackupTests: XCTestCase {
     XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path + "-wal"))
   }
 
-  func testVersionGuardBacksUpBeforeOpeningAndRetriesAfterFailure() throws {
+  func testVersionGuardBacksUpBeforeOpeningAndRetriesAfterFailure() async throws {
     let root = try root(), source = root.appendingPathComponent("live.store"), prefs = preferences()
     var db: OpaquePointer?
     XCTAssertEqual(sqlite3_open(source.path, &db), SQLITE_OK)
@@ -163,47 +163,155 @@ final class AutomaticBackupTests: XCTestCase {
     sqlite3_close(db)
     let blocker = root.appendingPathComponent("blocked"); try Data().write(to: blocker)
     let failed = AutomaticBackupController(directory: blocker, preferences: prefs, appVersion: "2")
-    XCTAssertThrowsError(try failed.prepareToOpenStore(at: source))
+    await assertAsyncThrows { _ = try await failed.prepareToOpenStore(at: source) }
     XCTAssertNil(prefs.string(forKey: "automaticBackup.lastOpenedVersion"))
     let c = AutomaticBackupController(directory: root.appendingPathComponent("Backups"), preferences: prefs, appVersion: "2")
-    try c.prepareToOpenStore(at: source)
+    try await c.prepareToOpenStore(at: source)
     XCTAssertEqual(c.entries.count, 1); XCTAssertEqual(c.entries.first?.kind, .beforeMigration)
     c.attach(context: try context(), storeURL: source)
-    try c.prepareToOpenStore(at: source)
+    try await c.prepareToOpenStore(at: source)
     XCTAssertEqual(c.entries.count, 1)
     let newer = AutomaticBackupController(directory: c.store.directory, preferences: prefs, appVersion: "3")
-    try newer.prepareToOpenStore(at: source)
+    try await newer.prepareToOpenStore(at: source)
+    await newer.refresh()
     XCTAssertEqual(newer.entries.count, 2)
   }
 
-  func testUpgradeGateFailsClosedAndDoesNotChangeLibraryWhenBackupUnavailable() throws {
+  func testUpgradeGateFailsClosedAndDoesNotChangeLibraryWhenBackupUnavailable() async throws {
     let root = try root(), ctx = try context(), blocker = root.appendingPathComponent("file")
     try Data().write(to: blocker)
     let c = AutomaticBackupController(directory: blocker, preferences: preferences(), appVersion: "1")
     c.attach(context: ctx, storeURL: nil)
     let updater = AppUpdater(bundle: Bundle(for: Self.self), backups: c)
-    XCTAssertNoThrow(try c.prepareForTermination()) // Normal quit never traps the user.
-    XCTAssertThrowsError(try updater.prepareUpdateBackup())
-    XCTAssertThrowsError(try c.prepareForTermination()) // Pending install must not quit without a backup.
+    try await c.prepareForTermination() // Normal quit never traps the user.
+    await assertAsyncThrows { _ = try await updater.prepareUpdateBackup() }
+    c.upgradePending = true
+    await assertAsyncThrows { _ = try await c.prepareForTermination() } // Pending install must not quit without a backup.
     XCTAssertNotNil(c.lastError)
     XCTAssertEqual(try ctx.fetch(FetchDescriptor<Book>()).count, 2)
     XCTAssertEqual(try ctx.fetch(FetchDescriptor<LibraryNote>()).count, 2)
     updater.cancelPendingUpdate()
-    XCTAssertNoThrow(try c.prepareForTermination()) // Skipping/canceling the update restores normal quit.
+    try await c.prepareForTermination() // Skipping/canceling the update restores normal quit.
     let missing = AppUpdater(bundle: Bundle(for: Self.self))
-    XCTAssertThrowsError(try missing.prepareUpdateBackup())
+    await assertAsyncThrows { _ = try await missing.prepareUpdateBackup() }
   }
 
-  func testFinalUpgradeBackupIncludesEditsAfterUpdateWasDiscovered() throws {
+  func testDiscoveredUpdateWaitsForVerifiedBackupAndRetriesAfterFailure() async throws {
+    let dir = try root().appendingPathComponent("Backups")
+    try Data().write(to: dir)
+    let backup = AutomaticBackupController(directory: dir, preferences: preferences(), appVersion: "1")
+    backup.attach(context: try context(), storeURL: nil)
+    let updater = AppUpdater(bundle: Bundle(for: Self.self), backups: backup)
+    XCTAssertTrue(updater.responds(to: NSSelectorFromString("updater:didFinishUpdateCycleForUpdateCheck:error:")))
+    XCTAssertThrowsError(try updater.requireBackup(for: "2"))
+    var resumed = 0
+    await updater.resumeAfterBackup(for: "2") { resumed += 1 }
+    XCTAssertTrue(updater.installationPaused)
+    XCTAssertEqual(resumed, 0)
+    XCTAssertFalse(backup.upgradePending)
+    try FileManager.default.removeItem(at: dir)
+    await updater.resumeAfterBackup(for: "2") { resumed += 1 }
+    XCTAssertEqual(resumed, 1)
+    let entry = try XCTUnwrap(backup.store.entries().first)
+    XCTAssertEqual(entry.kind, .beforeUpdate)
+    XCTAssertNoThrow(try updater.requireBackup(for: "2"))
+    XCTAssertTrue(backup.upgradePending)
+    XCTAssertThrowsError(try updater.requireBackup(for: "3"))
+    updater.cancelPendingUpdate()
+    await updater.resumeAfterBackup(for: "3") { XCTFail("Canceled update resumed") }
+    XCTAssertFalse(backup.upgradePending)
+  }
+
+  func testLaunchAndUpdateBackupsKeepMainActorResponsiveWithLargeAttachment() async throws {
+    let root = try root(), db = root.appendingPathComponent("default.store")
+    let container = try LibraryDatabase.open(at: db), context = container.mainContext
+    let book = Book(title: "临时书目")
+    context.insert(book)
+    try context.save()
+    let file = root.appendingPathComponent("test.bin")
+    try Data(repeating: 42, count: 16 * 1024 * 1024).write(to: file)
+    _ = try BookAttachmentCommands(book: book, context: context).add([file], linked: false, rule: .init(pattern: "{title}"))
+    let backup = AutomaticBackupController(directory: root.appendingPathComponent("Backups"), preferences: preferences(), appVersion: "2")
+    let updater = AppUpdater(bundle: Bundle(for: Self.self), backups: backup)
+    // Observe main-actor work specifically while a real staging directory is present.
+    func measure(_ label: String, _ operation: () async throws -> Void) async throws {
+      let clock = ContinuousClock(), start = clock.now
+      var ticks = 0, previous = start, largestGap = Duration.zero
+      let heartbeat = Task { @MainActor in
+        while !Task.isCancelled {
+          let now = clock.now
+          largestGap = max(largestGap, previous.duration(to: now))
+          previous = now
+          let paths = try? FileManager.default.contentsOfDirectory(atPath: backup.store.directory.path)
+          if paths?.contains(where: { $0.hasPrefix(".pending-") }) == true { ticks += 1 }
+          try await Task.sleep(for: .milliseconds(2))
+        }
+      }
+      defer { heartbeat.cancel() }
+      try await operation()
+      largestGap = max(largestGap, previous.duration(to: clock.now))
+      print("Backup responsiveness [\(label)] elapsed=\(start.duration(to: clock.now)) mainActorTicksDuringCopy=\(ticks) maxHeartbeatGap=\(largestGap)")
+      XCTAssertGreaterThan(ticks, 0)
+    }
+    try await measure("launch") { try await backup.prepareToOpenStore(at: db) }
+    backup.attach(context: context, storeURL: db)
+    XCTAssertThrowsError(try updater.requireBackup(for: "3"))
+    var resumed = false
+    try await measure("update") {
+      await updater.resumeAfterBackup(for: "3") { resumed = true }
+    }
+    XCTAssertTrue(resumed)
+    XCTAssertNoThrow(try updater.requireBackup(for: "3"))
+    let manifest = try XCTUnwrap(backup.entries.first(where: { $0.kind == .beforeUpdate }))
+    let archive = try LibraryBackupService.decode(backup.store.archiveData(for: manifest))
+    XCTAssertEqual(archive.attachmentFiles?.first?.contents?.count, 16 * 1024 * 1024)
+  }
+
+  func testEditWhileUpgradeBackupIsInFlightRequiresAnotherVerifiedBackup() async throws {
     let ctx = try context(), c = controller(try root(), context: ctx)
-    try c.prepareForUpdate()
+    let updater = AppUpdater(bundle: Bundle(for: Self.self), backups: c)
+    XCTAssertThrowsError(try updater.requireBackup(for: "2"))
+    var resumed = false
+    let backup = Task { await updater.resumeAfterBackup(for: "2") { resumed = true } }
+    // The next main-actor turn after create() suspends can still commit an edit.
+    let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+    while !updater.preparingBackup && !resumed && !updater.installationPaused && ContinuousClock.now < deadline {
+      await Task.yield()
+    }
+    XCTAssertTrue(updater.preparingBackup)
     var note = try XCTUnwrap(OrganizationStore.notes(in: ctx).values.first)
+    note.body = "备份期间保存"
+    try LibraryRepository.apply([], notes: [note], into: ctx)
+    await backup.value
+    XCTAssertFalse(resumed)
+    XCTAssertTrue(updater.installationPaused)
+    await updater.resumeAfterBackup(for: "2") { resumed = true }
+    XCTAssertTrue(resumed)
+    let entry = try XCTUnwrap(c.entries.first)
+    let archive = try LibraryBackupService.decode(c.store.archiveData(for: entry))
+    XCTAssertEqual(archive.libraryNotes?.first(where: { $0.id == note.id })?.body, note.body)
+  }
+
+  func testFinalUpgradeBackupIncludesEditsAfterUpdateWasDiscovered() async throws {
+    let ctx = try context(), c = controller(try root(), context: ctx)
+    try await c.prepareForUpdate()
+    var note = try XCTUnwrap(OrganizationStore.notes(in: ctx).values.first)
+    c.upgradePending = true
     note.body = "下载更新期间继续写的笔记"
     try LibraryRepository.apply([], notes: [note], into: ctx)
-    try c.prepareForTermination()
+    try await c.prepareForTermination()
     let entry = try XCTUnwrap(c.entries.first)
     let archive = try LibraryBackupService.decode(c.store.archiveData(for: entry))
     XCTAssertEqual(archive.libraryNotes?.first(where: { $0.id == note.id })?.body, note.body)
     XCTAssertEqual(c.entries.count, 2)
   }
+}
+
+@MainActor
+func assertAsyncThrows(_ file: StaticString = #filePath, line: UInt = #line,
+  _ operation: () async throws -> Void) async {
+  do {
+    try await operation()
+    XCTFail("Expected operation to throw", file: file, line: line)
+  } catch {}
 }

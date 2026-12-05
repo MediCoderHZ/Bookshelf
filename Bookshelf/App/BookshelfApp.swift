@@ -9,7 +9,7 @@ struct BookshelfApp: App {
   @StateObject private var backups: AutomaticBackupController
   @StateObject private var relauncher: AppRelaunchController
   @StateObject private var locations: LibraryLocationController
-  private let storage: Result<(container: ModelContainer, translators: TranslatorStore, ai: AIMetadataWorkspace), Error>
+  @StateObject private var startup = LibraryStartup()
 
   init() {
     _ = PluginStore.shared // Separate legacy note templates before the translator catalog opens.
@@ -20,18 +20,10 @@ struct BookshelfApp: App {
     let locations = LibraryLocationController(defaultStoreURL: LibraryDatabase.defaultStoreURL,
       configurationURL: support.appendingPathComponent("Bookshelf/LibraryLocation.json"), recoveryRoot: support.appendingPathComponent("Bookshelf"))
     _locations = StateObject(wrappedValue: locations)
-    storage = Result {
-      RetiredReadingData.cleanPreferences(.standard)
-      LibrarySearchScope.migratePreference(in: .standard)
-      let container = try locations.openLibrary(backups: backups)
-      try SmartCollectionService.retireBookTypeDefaults(in: container.mainContext)
-      let translators = TranslatorStore(directory: locations.translatorDirectory, prepareDirectory: locations.migrateLegacyTranslatorsIfNeeded)
-      return (container, translators, AIMetadataWorkspace(context: container.mainContext))
-    }
     _updater = StateObject(wrappedValue: AppUpdater(backups: backups))
     _relauncher = StateObject(wrappedValue: AppRelaunchController(prepare: {
       guard NSApp.keyWindow?.makeFirstResponder(nil) != false else { throw AutomaticBackupError.pendingChanges }
-      if locations.isOpen { _ = try backups.create() }
+      if locations.isOpen { _ = try await backups.create() }
     }))
     lifecycle.backups = backups
   }
@@ -39,7 +31,8 @@ struct BookshelfApp: App {
   var body: some Scene {
     WindowGroup(AppReleaseInfo.displayName) {
       Group {
-        switch storage {
+        switch startup.storage {
+        case nil: loading
         case .success(let library):
           LibraryWindowRoot(container: library.container)
             .environment(library.ai)
@@ -50,7 +43,7 @@ struct BookshelfApp: App {
                   Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 }
-                AutomaticBackupWarning(backups: backups)
+                AutomaticBackupWarning(backups: backups, updater: updater)
               }
             }
             .task { backups.start() }
@@ -77,7 +70,8 @@ struct BookshelfApp: App {
     .defaultSize(width: 840, height: 560)
 
     Window(Text(L10n.tr("元信息解析器")), id: TranslatorSettingsView.windowID) {
-      switch storage {
+      switch startup.storage {
+      case nil: loading
       case .success(let library):
         TranslatorSettingsView().environment(library.translators).environment(\.locale, L10n.locale)
       case .failure(let error):
@@ -87,7 +81,8 @@ struct BookshelfApp: App {
     .defaultSize(width: 490, height: 200)
 
     Settings {
-      switch storage {
+      switch startup.storage {
+      case nil: loading
       case .success(let library):
         LibraryUndoScope {
           SettingsView().environment(library.ai).environmentObject(backups).environmentObject(relauncher)
@@ -101,6 +96,11 @@ struct BookshelfApp: App {
         storageFailure(error).frame(width: 500, height: 340)
       }
     }
+  }
+
+  private var loading: some View {
+    ProgressView(L10n.tr("正在打开书库…"))
+      .task { await startup.open(locations: locations, backups: backups) }
   }
 
   private func storageFailure(_ error: Error) -> some View {
@@ -135,22 +135,53 @@ struct BookshelfApp: App {
 }
 
 @MainActor
+private final class LibraryStartup: ObservableObject {
+  @Published private(set) var storage: Result<(container: ModelContainer, translators: TranslatorStore, ai: AIMetadataWorkspace), Error>?
+  private var started = false
+
+  func open(locations: LibraryLocationController, backups: AutomaticBackupController) async {
+    guard !started else { return }
+    started = true
+    do {
+      RetiredReadingData.cleanPreferences(.standard)
+      LibrarySearchScope.migratePreference(in: .standard)
+      let container = try await locations.openLibrary(backups: backups)
+      try SmartCollectionService.retireBookTypeDefaults(in: container.mainContext)
+      let translators = TranslatorStore(directory: locations.translatorDirectory, prepareDirectory: locations.migrateLegacyTranslatorsIfNeeded)
+      storage = .success((container, translators, AIMetadataWorkspace(context: container.mainContext)))
+    } catch { storage = .failure(error) }
+  }
+}
+
+@MainActor
 final class BookshelfLifecycleDelegate: NSObject, NSApplicationDelegate {
   var backups: AutomaticBackupController?
+  private var awaitingBackup = false
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    if let backups, backups.upgradePending {
-      do { try backups.prepareForTermination() }
-      catch {
-        let alert = NSAlert()
-        alert.messageText = L10n.tr("升级前备份未完成")
-        alert.informativeText = error.localizedDescription
-        alert.addButton(withTitle: L10n.tr("返回 Bookshelf"))
-        alert.runModal()
-        return .terminateCancel
+    guard let backups, backups.upgradePending else {
+      InterfaceLanguagePreferences.shared.prepareForRelaunch()
+      return .terminateNow
+    }
+    if !awaitingBackup {
+      awaitingBackup = true
+      Task {
+        do {
+          try await backups.prepareForTermination()
+          InterfaceLanguagePreferences.shared.prepareForRelaunch()
+          awaitingBackup = false
+          sender.reply(toApplicationShouldTerminate: true)
+        } catch {
+          awaitingBackup = false
+          sender.reply(toApplicationShouldTerminate: false)
+          let alert = NSAlert()
+          alert.messageText = L10n.tr("升级前备份未完成")
+          alert.informativeText = error.localizedDescription
+          alert.addButton(withTitle: L10n.tr("返回 Bookshelf"))
+          alert.runModal()
+        }
       }
     }
-    InterfaceLanguagePreferences.shared.prepareForRelaunch()
-    return .terminateNow
+    return .terminateLater
   }
   func applicationWillTerminate(_ notification: Notification) { backups?.stop() }
 }

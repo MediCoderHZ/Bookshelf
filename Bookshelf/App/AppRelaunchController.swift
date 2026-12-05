@@ -26,13 +26,13 @@ final class AppRelaunchController: ObservableObject {
   static let settingsRequestKey = "showSettingsAfterRelaunch"
   @Published private(set) var isRestarting = false
   @Published private(set) var errorMessage: String?
-  private let prepare: () throws -> Void
+  private let prepare: () async throws -> Void
   private let makeSession: () throws -> any AppRelaunchSession
   private let terminate: () -> Void
   private let setSettingsRequested: (Bool) -> Void
   private let waitForTermination: () async -> Void
 
-  init(prepare: @escaping () throws -> Void,
+  init(prepare: @escaping () async throws -> Void,
     makeSession: @escaping () throws -> any AppRelaunchSession = { try AppRelaunchProcess() },
     terminate: @escaping () -> Void = { NSApp.terminate(nil) },
     setSettingsRequested: @escaping (Bool) -> Void = { UserDefaults.standard.set($0, forKey: AppRelaunchController.settingsRequestKey) },
@@ -52,7 +52,7 @@ final class AppRelaunchController: ObservableObject {
       if settingsRequested { setSettingsRequested(false) }
     }
     do {
-      try prepare()
+      try await prepare()
       let child = try makeSession(); session = child
       try await child.waitUntilReady()
       try child.arm()

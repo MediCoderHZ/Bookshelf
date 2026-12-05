@@ -39,7 +39,12 @@ final class AppUpdater: NSObject, ObservableObject, SPUUpdaterDelegate {
   @Published private(set) var automaticallyDownloadsUpdates = false
   @Published private(set) var installationPaused = false
   private let backups: AutomaticBackupController?
-  private var pendingInstall: (() -> Void)?
+  @Published private(set) var preparingBackup = false
+  private var approvedVersion: String?
+  private var deferredVersion: String?
+  // Sparkle silently ends a check for SUInstallationCanceledError. A distinct domain
+  // identifies our deferral when that session finishes, independently of real cancellations.
+  private static let deferralDomain = "Bookshelf.UpdateBackupDeferred"
   private var controller: SPUStandardUpdaterController?
   private var startupError: String?
   private var unavailableMessage: String {
@@ -75,7 +80,7 @@ final class AppUpdater: NSObject, ObservableObject, SPUUpdaterDelegate {
   }
 
   func checkForUpdates() {
-    if installationPaused { retryInstallation(); return }
+    guard !preparingBackup else { return }
     if let controller {
       guard canCheckForUpdates else { return }
       controller.checkForUpdates(nil)
@@ -96,20 +101,53 @@ final class AppUpdater: NSObject, ObservableObject, SPUUpdaterDelegate {
     controller?.updater.automaticallyDownloadsUpdates = enabled
   }
 
-  func prepareUpdateBackup() throws {
+  func prepareUpdateBackup() async throws {
     guard let backups else { throw AutomaticBackupError.unavailable }
-    try backups.prepareForUpdate()
+    try await backups.prepareForUpdate()
   }
 
   func updater(_ updater: SPUUpdater, shouldProceedWithUpdate updateItem: SUAppcastItem,
     updateCheck: SPUUpdateCheck) throws {
-    try prepareUpdateBackup()
+    guard updateCheck != .updateInformation else { return }
+    try requireBackup(for: updateItem.versionString)
   }
 
-  func updater(_ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem,
-    untilInvokingBlock installHandler: @escaping () -> Void) -> Bool {
-    do { try prepareUpdateBackup(); return false }
-    catch { pendingInstall = installHandler; installationPaused = true; return true }
+  func requireBackup(for version: String) throws {
+    if approvedVersion == version {
+      approvedVersion = nil
+      backups?.upgradePending = true
+      return
+    }
+    deferredVersion = version
+    throw NSError(domain: Self.deferralDomain, code: Int(SUError.installationCanceledError.rawValue))
+  }
+
+  func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
+    guard (error as NSError?)?.domain == Self.deferralDomain, let version = deferredVersion else { return }
+    Task {
+      await resumeAfterBackup(for: version) {
+        if updateCheck == .updatesInBackground { updater.checkForUpdatesInBackground() }
+        else { updater.checkForUpdates() }
+      }
+    }
+  }
+
+  /// Sparkle's discovery veto is synchronous. Resume the same kind of check only
+  /// after its previous session ends and a verified backup exists for this version.
+  func resumeAfterBackup(for version: String, resume: () -> Void) async {
+    guard deferredVersion == version, !preparingBackup else { return }
+    preparingBackup = true
+    defer { preparingBackup = false }
+    do {
+      try await prepareUpdateBackup()
+      guard deferredVersion == version else { return }
+      deferredVersion = nil
+      approvedVersion = version
+      installationPaused = false
+      resume()
+    } catch {
+      installationPaused = true
+    }
   }
 
   func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
@@ -127,19 +165,15 @@ final class AppUpdater: NSObject, ObservableObject, SPUUpdaterDelegate {
     if choice == .skip || (choice == .dismiss && state.stage != .installing) { cancelPendingUpdate() }
   }
 
-  func updater(_ updater: SPUUpdater, didAbortWithError error: Error) { cancelPendingUpdate() }
-
-  func cancelPendingUpdate() {
-    pendingInstall = nil; installationPaused = false; backups?.upgradePending = false
+  func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+    if (error as NSError).domain != Self.deferralDomain { cancelPendingUpdate() }
   }
 
-  func retryInstallation() {
-    guard let install = pendingInstall else { return }
-    do {
-      try prepareUpdateBackup()
-      pendingInstall = nil; installationPaused = false
-      install()
-    } catch { /* Keep the install deferred and expose the backup error in Settings. */ }
+  func cancelPendingUpdate() {
+    approvedVersion = nil
+    deferredVersion = nil
+    installationPaused = false
+    backups?.upgradePending = false
   }
 }
 
@@ -149,7 +183,7 @@ struct AppUpdateCommands: Commands {
   var body: some Commands {
     CommandGroup(after: .appInfo) {
       Button(L10n.tr("检查更新…"), action: updater.checkForUpdates)
-        .disabled(!updater.canCheckForUpdates)
+        .disabled(!updater.canCheckForUpdates || updater.preparingBackup)
     }
   }
 }

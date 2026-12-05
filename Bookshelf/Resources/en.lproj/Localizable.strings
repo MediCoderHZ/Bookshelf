@@ -1025,3 +1025,7 @@
 "留空使用公共配额" = "Leave blank to use the shared quota";
 "Google Books 搜索配额已用完。请稍后重试，或在「元信息解析器」中设置自己的 Google Books API 密钥。" = "The Google Books search quota has been reached. Try again later or set your own Google Books API key in Metadata Translators.";
 "Google Books 拒绝了此次请求。请在「元信息解析器」中检查 API 密钥，并确认已为该密钥启用 Books API。" = "Google Books declined this request. Check your API key in Metadata Translators and make sure the Books API is enabled for it.";
+
+"正在打开书库…" = "Opening library…";
+"正在创建并校验升级前备份…" = "Creating and verifying the pre-update backup…";
+"重试更新" = "Retry Update";

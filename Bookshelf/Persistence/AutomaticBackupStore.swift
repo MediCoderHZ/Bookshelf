@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SQLite3
+import SwiftData
 
 enum AutomaticBackupKind: String, Codable {
   case scheduled, manual, beforeUpdate, beforeMigration
@@ -43,18 +44,16 @@ enum AutomaticBackupError: LocalizedError {
 
 /// Completed snapshots are immutable directories. Only a verified snapshot can
 /// become visible or count toward retention; unrelated/corrupt files are preserved.
-@MainActor
-struct AutomaticBackupStore {
+struct AutomaticBackupStore: Sendable {
   let directory: URL
-  private let fm = FileManager.default
+  private var fm: FileManager { .default }
   static var defaultDirectory: URL {
     FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
       .appendingPathComponent("Bookshelf/Backups", isDirectory: true)
   }
 
   func create(kind: AutomaticBackupKind, data: Data?, storeURL: URL?, recoveryRoot: URL?,
-    appVersion: String, now: Date = Date()) throws -> AutomaticBackupManifest {
-    let archive = try data.map(LibraryBackupService.decode)
+    appVersion: String, now: Date = Date(), exportSnapshot: Bool = false) throws -> AutomaticBackupManifest {
     guard data != nil || storeURL != nil else { throw AutomaticBackupError.unavailable }
     try fm.createDirectory(at: directory, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])
@@ -66,17 +65,20 @@ struct AutomaticBackupStore {
     func record(_ name: String) throws {
       let url = staging.appendingPathComponent(name)
       try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-      files[name] = Self.digest(try Data(contentsOf: url))
-    }
-    if let data {
-      try durableWrite(data, to: staging.appendingPathComponent("library.json"))
-      try record("library.json")
+      files[name] = try Self.fileDigest(url)
     }
     if let storeURL {
       try Self.snapshotSQLite(from: storeURL, to: staging.appendingPathComponent("default.store"))
       try record("default.store")
       let files = try BookAttachmentStore(database: storeURL).snapshot(to: staging.appendingPathComponent("attachments"))
       for file in files { try record("attachments/" + file) }
+    }
+    let archiveData = try exportSnapshot ? exportLibrary(in: staging) : data
+    let counts = try archiveData.map { data in
+      let archive = try LibraryBackupService.decode(data)
+      try durableWrite(data, to: staging.appendingPathComponent("library.json"))
+      try record("library.json")
+      return (archive.books.count, archive.libraryNotes?.count)
     }
     if let recoveryRoot {
       for name in ["NoteDraftRecovery", "MetadataDraftRecovery"] {
@@ -98,12 +100,30 @@ struct AutomaticBackupStore {
       }
     }
     let manifest = AutomaticBackupManifest(id: id, createdAt: now.timeIntervalSince1970, kind: kind,
-      appVersion: appVersion, bookCount: archive?.books.count, noteCount: archive?.libraryNotes?.count, files: files)
+      appVersion: appVersion, bookCount: counts?.0, noteCount: counts?.1, files: files)
     let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     try durableWrite(encoder.encode(manifest), to: staging.appendingPathComponent("manifest.json"))
     _ = try validate(at: staging, expectedName: false)
     try fm.moveItem(at: staging, to: directory.appendingPathComponent(manifest.directoryName, isDirectory: true))
     return manifest
+  }
+
+  private func exportLibrary(in staging: URL) throws -> Data {
+    let snapshot = staging.appendingPathComponent("default.store")
+    // Core Data can create sidecars even for a read-only open. Keep them and its
+    // working copy separate from the standalone SQLite file covered by the manifest.
+    let scratch = staging.appendingPathComponent(".export", isDirectory: true)
+    try fm.createDirectory(at: scratch, withIntermediateDirectories: false)
+    let copy = scratch.appendingPathComponent("default.store")
+    try fm.copyItem(at: snapshot, to: copy)
+    let data = try autoreleasepool {
+      let schema = LibraryDatabase.schema
+      let configuration = ModelConfiguration(schema: schema, url: copy, allowsSave: false, cloudKitDatabase: .none)
+      let container = try ModelContainer(for: schema, configurations: [configuration])
+      return try LibraryBackupService.exportData(from: ModelContext(container), attachments: { BookAttachmentStore(database: snapshot) })
+    }
+    try fm.removeItem(at: scratch)
+    return data
   }
 
   func entries() throws -> [AutomaticBackupManifest] {
@@ -125,7 +145,9 @@ struct AutomaticBackupStore {
 
   /// Called only after a new complete snapshot succeeds. Upgrade snapshots have
   /// a separate allowance so ordinary hourly backups cannot evict all of them.
-  func prune(regularLimit: Int, upgradeLimit: Int = 10) throws {
+  @discardableResult
+  func prune(regularLimit: Int, upgradeLimit: Int = 10) throws -> [AutomaticBackupManifest] {
+    var removed: Set<UUID> = []
     let valid = try entries()
     for group in [false, true] {
       let limit = max(1, group ? upgradeLimit : regularLimit)
@@ -133,8 +155,10 @@ struct AutomaticBackupStore {
         let folder = directory.appendingPathComponent(entry.directoryName)
         guard try validate(at: folder) == entry else { throw AutomaticBackupError.invalidBackup }
         try fm.removeItem(at: folder)
+        removed.insert(entry.id)
       }
     }
+    return valid.filter { !removed.contains($0.id) }
   }
 
   private func validate(at folder: URL, expectedName: Bool = true) throws -> AutomaticBackupManifest {
@@ -153,7 +177,7 @@ struct AutomaticBackupStore {
         url.appendPathComponent(String(part))
         guard try url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { throw AutomaticBackupError.invalidBackup }
       }
-      guard Self.digest(try Data(contentsOf: url)) == digest else { throw AutomaticBackupError.invalidBackup }
+      guard try Self.fileDigest(url) == digest else { throw AutomaticBackupError.invalidBackup }
     }
     return manifest
   }
@@ -166,6 +190,15 @@ struct AutomaticBackupStore {
     try handle.synchronize()
   }
   static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+  private static func fileDigest(_ url: URL) throws -> String {
+    guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw AutomaticBackupError.invalidBackup }
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+    var hash = SHA256()
+    while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty { hash.update(data: chunk) }
+    return hash.finalize().map { String(format: "%02x", $0) }.joined()
+  }
 
   /// SQLite's backup API includes committed WAL pages without modifying the live
   /// source or relying on a non-atomic copy of default.store + its sidecars.

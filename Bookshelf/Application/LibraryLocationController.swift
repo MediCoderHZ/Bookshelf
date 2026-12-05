@@ -47,7 +47,7 @@ final class LibraryLocationController: ObservableObject {
   }
   deinit { for url in accessedURLs { url.stopAccessingSecurityScopedResource() } }
 
-  func openLibrary(backups: AutomaticBackupController) throws -> ModelContainer {
+  func openLibrary(backups: AutomaticBackupController) async throws -> ModelContainer {
     if FileManager.default.fileExists(atPath: configurationURL.path) {
       do { configuration = try JSONDecoder().decode(LibraryLocationConfiguration.self, from: Data(contentsOf: configurationURL)) }
       catch { throw LibraryStorageError.invalidConfiguration }
@@ -59,15 +59,15 @@ final class LibraryLocationController: ObservableObject {
     if let active = configuration.active {
       currentStoreURL = try access(active).appendingPathComponent("default.store")
       guard FileManager.default.fileExists(atPath: currentStoreURL.path) else { throw LibraryStorageError.missingDatabase }
-      try LibraryIntegrity.checkSQLite(at: currentStoreURL, requireLibrary: true)
+      try await Task.detached { [currentStoreURL] in try LibraryIntegrity.checkSQLite(at: currentStoreURL, requireLibrary: true) }.value
       // Refresh bookmarks (including renamed directories) while access is held.
       var refreshed = configuration
       refreshed.active = try reference(currentStoreURL.deletingLastPathComponent())
       try save(refreshed)
     }
-    try backups.prepareToOpenStore(at: currentStoreURL)
+    try await backups.prepareToOpenStore(at: currentStoreURL)
     if let pending = configuration.pending {
-      do { return try relocate(to: pending, backups: backups) }
+      do { return try await relocate(to: pending, backups: backups) }
       catch { locationError = L10n.tr("目录切换未完成，仍使用原数据目录：\(error.localizedDescription)") }
     }
     let container = try LibraryDatabase.open(at: currentStoreURL)
@@ -144,15 +144,13 @@ final class LibraryLocationController: ObservableObject {
     try save(next)
   }
 
-  private func relocate(to target: LibraryDirectoryReference, backups: AutomaticBackupController) throws -> ModelContainer {
+  private func relocate(to target: LibraryDirectoryReference, backups: AutomaticBackupController) async throws -> ModelContainer {
     let directory = try access(target)
     let folderPreferences = AttachmentFolderPreferences(database: currentStoreURL)
     try folderPreferences.requireOutside(directory)
     try requireEmptyDirectory(directory)
-    try LibraryIntegrity.checkSQLite(at: currentStoreURL, requireLibrary: true)
-    _ = try backups.store.create(kind: .beforeMigration, data: nil, storeURL: currentStoreURL,
-      recoveryRoot: recoveryRoot, appVersion: "\(AppReleaseInfo.version) (\(AppReleaseInfo.build))")
-    backups.refresh()
+    try await Task.detached { [currentStoreURL] in try LibraryIntegrity.checkSQLite(at: currentStoreURL, requireLibrary: true) }.value
+    try await backups.createMigrationSnapshot(at: currentStoreURL)
     // A location change may already be pending when upgrading from the old shared directory.
     try migrateLegacyTranslatorsIfNeeded()
     try LibraryTranslatorDirectory.requireOutside(directory, source: translatorDirectory)
@@ -160,14 +158,17 @@ final class LibraryLocationController: ObservableObject {
     defer { try? FileManager.default.removeItem(at: staging) }
     try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
     let stagedStore = staging.appendingPathComponent("default.store")
-    try AutomaticBackupStore.snapshotSQLite(from: currentStoreURL, to: stagedStore)
-    try LibraryIntegrity.checkSQLite(at: stagedStore)
-    let attachmentStore = BookAttachmentStore(database: currentStoreURL)
-    try attachmentStore.requireOutside(directory)
     let stagedAttachments = BookAttachmentStore(database: stagedStore).root
-    let files = try attachmentStore.snapshot(to: stagedAttachments, preservingExternalLinks: true)
     let stagedTranslators = LibraryTranslatorDirectory.beside(stagedStore)
-    let hasTranslators = try LibraryTranslatorDirectory.snapshot(from: translatorDirectory, to: stagedTranslators)
+    let (files, hasTranslators) = try await Task.detached { [currentStoreURL, translatorDirectory] in
+      try AutomaticBackupStore.snapshotSQLite(from: currentStoreURL, to: stagedStore)
+      try LibraryIntegrity.checkSQLite(at: stagedStore)
+      let attachmentStore = BookAttachmentStore(database: currentStoreURL)
+      try attachmentStore.requireOutside(directory)
+      let files = try attachmentStore.snapshot(to: stagedAttachments, preservingExternalLinks: true)
+      let hasTranslators = try LibraryTranslatorDirectory.snapshot(from: translatorDirectory, to: stagedTranslators)
+      return (files, hasTranslators)
+    }.value
     let destination = directory.appendingPathComponent("default.store")
     // moveItem never overwrites a destination that appeared after selection.
     try FileManager.default.moveItem(at: stagedStore, to: destination)

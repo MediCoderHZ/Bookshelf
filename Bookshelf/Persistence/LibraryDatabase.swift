@@ -5,7 +5,7 @@ import SwiftData
 /// existing stores keep their identity; failed opens never create a replacement store.
 @MainActor
 enum LibraryDatabase {
-  static var schema: Schema {
+  nonisolated static var schema: Schema {
     Schema([Book.self, Person.self, Contribution.self, Tag.self, BookTag.self,
       BookCollection.self, CollectionItem.self, BookSeries.self, SeriesMembership.self, LibraryNote.self])
   }

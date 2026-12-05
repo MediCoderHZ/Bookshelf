@@ -174,7 +174,7 @@ struct BookAttachmentStore {
       includingResourceValuesForKeys: nil, relativeTo: nil))
   }
 
-  func withFile<T>(_ id: UUID, perform: (URL) throws -> T) throws -> T {
+  func withFile<T>(_ id: UUID, refreshingReference: Bool = true, perform: (URL) throws -> T) throws -> T {
     guard let link = try link(id) else { return try perform(managedFile(id)) }
     if let directory = link.externalReference, let priorPath = link.externalPath {
       return try AttachmentFolderPreferences.withDirectory(directory) { folderURL in
@@ -185,7 +185,7 @@ struct BookAttachmentStore {
         let destination = try fm.destinationOfSymbolicLink(atPath: symlink.path)
         guard destination == priorPath || destination == target.path else { throw AttachmentError.unavailable }
         try Self.requireFile(target)
-        if priorPath != target.path {
+        if refreshingReference && priorPath != target.path {
           try replaceExternalLink(id, oldName: link.name, target: target, directory: directory)
         }
         return try perform(target)
@@ -198,7 +198,7 @@ struct BookAttachmentStore {
     let access = url.startAccessingSecurityScopedResource()
     defer { if access { url.stopAccessingSecurityScopedResource() } }
     try Self.requireFile(url)
-    if stale || link.name != url.lastPathComponent { try writeLink(self.bookmark(url), at: marker(id)) }
+    if refreshingReference && (stale || link.name != url.lastPathComponent) { try writeLink(self.bookmark(url), at: marker(id)) }
     return try perform(url)
   }
 
@@ -544,7 +544,7 @@ extension BookAttachmentStore {
       switch attachment.kind {
       case .stored, .externalFile:
         let filePath = id.uuidString + "/file/" + attachment.name
-        try withFile(id) { authorizedFile in
+        try withFile(id, refreshingReference: preservingExternalLinks) { authorizedFile in
           if attachment.kind == .externalFile && preservingExternalLinks {
             let target = destination.appendingPathComponent(filePath)
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)

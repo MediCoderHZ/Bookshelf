@@ -20,8 +20,9 @@ final class LibraryHistory {
     beforeTags: [UUID: TagRecord] = [:], afterTags: [UUID: TagRecord] = [:],
     context: ModelContext, undoManager: UndoManager?) {
     guard let undoManager else { return }
-    undoManager.registerUndo(withTarget: self) { history in
+    undoManager.registerUndo(withTarget: self) { [weak context, weak undoManager] history in
       MainActor.assumeIsolated {
+        guard let context, let undoManager else { return }
         history.restore(name, desired: before, expected: after, desiredSmart: beforeSmart, expectedSmart: afterSmart,
           desiredCollections: beforeCollections, expectedCollections: afterCollections, desiredNotes: beforeNotes, expectedNotes: afterNotes,
           desiredTags: beforeTags, expectedTags: afterTags,

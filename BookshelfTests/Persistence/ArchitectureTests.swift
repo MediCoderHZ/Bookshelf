@@ -47,6 +47,23 @@ final class ArchitectureTests: XCTestCase {
     undo.undo(); XCTAssertEqual(counts, [1, 0, 1])
   }
 
+  func testUndoAndRedoHistoryReleaseTheirWindowManager() throws {
+    let database = try LibraryDatabase.open(inMemory: true)
+    weak var released: UndoManager?
+    try autoreleasepool {
+      let manager = undoManager()
+      released = manager
+      manager.beginUndoGrouping()
+      try LibraryCommands(context: database.mainContext, undoManager: manager).save(record(), expected: nil)
+      manager.endUndoGrouping()
+      manager.undo()
+      XCTAssertTrue(manager.canRedo)
+      manager.redo()
+      XCTAssertTrue(manager.canUndo)
+    }
+    XCTAssertNil(released)
+  }
+
   func testFailedNoteTransactionPublishesNothingAndRollsBackAllRecords() throws {
     let database = try LibraryDatabase.open(inMemory: true), ctx = database.mainContext
     let invalid = NoteRecord(title: "失联笔记", parentBookID: UUID())
