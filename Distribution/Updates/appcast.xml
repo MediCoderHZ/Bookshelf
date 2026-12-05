@@ -7,6 +7,25 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Bookshelf for macOS release feed</description>
     <language>zh-Hans</language>
     <item>
+      <title>Bookshelf 0.1.6</title>
+      <link>https://github.com/MediCoderHZ/Bookshelf/releases/tag/v0.1.6</link>
+      <pubDate>Sat, 05 Dec 2026 02:25:45 GMT</pubDate>
+      <sparkle:version>15</sparkle:version>
+      <sparkle:shortVersionString>0.1.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="https://github.com/MediCoderHZ/Bookshelf/releases/download/v0.1.6/Bookshelf-0.1.6-macos-arm64.dmg" length="6179517" type="application/octet-stream" sparkle:edSignature="QHCvuiuFj/cXipAw9de6KtTrIrhp904+dmyWM2F8elaewLHq99PU4//meYfhbUflxXVa/pjL7wzdnGRzCiWjCA=="></enclosure>
+    </item>
+    <item>
+      <title>Bookshelf 0.1.6</title>
+      <link>https://github.com/MediCoderHZ/Bookshelf/releases/tag/v0.1.6</link>
+      <pubDate>Sat, 05 Dec 2026 02:25:45 GMT</pubDate>
+      <sparkle:version>15</sparkle:version>
+      <sparkle:shortVersionString>0.1.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/MediCoderHZ/Bookshelf/releases/download/v0.1.6/Bookshelf-0.1.6-macos-x64.dmg" length="6557537" type="application/octet-stream" sparkle:edSignature="nbINvjhipXsJ9A03UrrawDiDlz98jTcjIt0UCro8F4vIgDT+H/AycbTYC/53DVjmdA6CiISA6KF8MEk0LY9YCw=="></enclosure>
+    </item>
+    <item>
       <title>Bookshelf 0.1.5</title>
       <link>https://github.com/MediCoderHZ/Bookshelf/releases/tag/v0.1.5</link>
       <pubDate>Mon, 30 Nov 2026 04:47:33 GMT</pubDate>
@@ -103,6 +122,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: FFTT9gv50O2RUo8OFoab5gFnDgo50YrD8ZXhlcF/9ueykX8JA0wKigmG3GGLE2ysdiLuNJb3XnwwhnX3GfDODg==
-length: 7706
+edSignature: JUfoN+JsU/bh0Ar4LeSlXSVOwXl78Dc+84yGFH7yPPJOy6odiQq2+zMcWQoRzyhHXFokeA8UnzpwyEqqJgPBDQ==
+length: 9125
 -->
