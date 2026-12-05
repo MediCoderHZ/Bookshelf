@@ -66,7 +66,7 @@ enum LibraryTableColumn: String, CaseIterable, Identifiable {
 
 extension Book {
   var subtitleSortText: String { subtitle ?? "" }
-  var publicationSortText: String { publicationDate ?? "" }
+  var publicationSortText: String { PublicationDate.yearMonth(publicationDate) ?? "" }
   var publisherSortText: String { publisher ?? "" }
   var translatorSortText: String { translators.map(\.name).joined(separator: "、") }
   var itemTypeSortText: String { bookType?.title ?? "" }

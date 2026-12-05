@@ -14,25 +14,9 @@ struct BookEditorView: View {
   let initialCollectionID: UUID?
   let startWithSearch: Bool
 
-  @State private var bookType: BookType?
-  @State private var originalLanguageCode = ""
-  @State private var title = ""
-  @State private var subtitle = ""
-  @State private var originalTitle = ""
-  @State private var authors = ContributorListDraft()
-  @State private var translators = ContributorListDraft()
-  @State private var isbn = ""
-  @State private var publisher = ""
-  @State private var publicationDate = ""
-  @State private var edition = ""
-  @State private var pageCount: Int?
-  @State private var languageCode = ""
+  @State private var form: BookMetadataFormDraft
   @State private var hasLoaded = false
   @State private var isShowingMetadataSearch = false
-  @State private var metadataSourceName: String?
-  @State private var metadataSourceURL: String?
-  @State private var metadataRetrievedAt: Date?
-  @State private var metadataFieldSourcesJSON: String?
   @State private var sourceLinks: [MetadataSourceLink] = []
   @State private var draftID = UUID()
   @State private var sourceBaseline: BookArchive?
@@ -45,15 +29,12 @@ struct BookEditorView: View {
     self.book = book
     self.initialCollectionID = initialCollectionID
     self.startWithSearch = startWithSearch
-    if let book {
-      _bookType = State(initialValue: book.bookType)
-    } else {
-      _bookType = State(initialValue: initialBookType ?? (startWithSearch ? nil : .chineseOriginal))
-    }
+    let type = book != nil ? book?.bookType : initialBookType ?? (startWithSearch ? nil : .chineseOriginal)
+    _form = State(initialValue: BookMetadataFormDraft(bookType: type))
   }
 
   private var canSave: Bool {
-    !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (book != nil || bookType != nil)
+    form.title.nilIfBlank != nil && (book != nil || form.bookType != nil)
   }
 
   var body: some View {
@@ -66,37 +47,7 @@ struct BookEditorView: View {
             Label(L10n.tr("按书名或 ISBN 搜索元信息…"), systemImage: "magnifyingglass")
           }
 
-          VStack(alignment: .leading, spacing: display.fieldSpacing) {
-            metadataRow(L10n.tr("条目类型")) {
-              BookTypePicker(selection: Binding(get: { bookType }, set: {
-                NSApp.keyWindow?.makeFirstResponder(nil)
-                bookType = $0
-              }))
-            }
-            metadataTextField(L10n.tr("标题"), text: $title)
-            metadataTextField(L10n.tr("副标题"), text: $subtitle)
-            if BookMetadataLayout.allows(.originalTitle, type: bookType) {
-              metadataTextField(L10n.tr("原书名"), text: $originalTitle)
-            }
-            if BookMetadataLayout.allows(.originalLanguage, type: bookType) {
-              metadataTextField(L10n.tr("原作语言"), text: $originalLanguageCode)
-            }
-            DraftContributorListField(draft: $authors, field: .authors)
-            if BookMetadataLayout.allows(.translators, type: bookType) {
-              DraftContributorListField(draft: $translators, field: .translators)
-            }
-            metadataRow(L10n.tr("出版社")) {
-              DraftPublisherMetadataField(value: $publisher)
-            }
-            metadataTextField(L10n.tr("出版日期"), text: $publicationDate)
-            metadataTextField("ISBN", text: $isbn)
-            metadataTextField(L10n.tr("版次"), text: $edition)
-            metadataRow(L10n.tr("页数")) {
-              TextField("", value: $pageCount, format: .number)
-                .accessibilityLabel(L10n.tr("页数"))
-            }
-            metadataTextField(L10n.tr("语言"), text: $languageCode)
-          }
+          BookMetadataFormFields(draft: $form)
         }
         .font(display.font)
         .textFieldStyle(.plain)
@@ -119,9 +70,7 @@ struct BookEditorView: View {
     }
 
     .sheet(isPresented: $isShowingMetadataSearch) {
-      BookMetadataSearchView(initialQuery: isbn.nilIfBlank ?? title) { result in
-        applyMetadata(BookArchive(metadata: result))
-      }
+      BookMetadataSearchView(initialQuery: form.isbn.nilIfBlank ?? form.title, bookType: form.bookType, onSelect: applyMetadata)
     }
     .alert(
       L10n.tr("书籍信息"),
@@ -155,74 +104,25 @@ struct BookEditorView: View {
     .onAppear(perform: loadBook)
   }
 
-  private func metadataRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-    HStack(alignment: .top, spacing: 10) {
-      Text(title)
-        .foregroundStyle(.secondary)
-        .frame(width: display.metadataLabelWidth, alignment: .trailing)
-      content()
-        .frame(maxWidth: .infinity, minHeight: 20, alignment: .topLeading)
-    }
-  }
-
-  private func metadataTextField(_ title: String, text: Binding<String>) -> some View {
-    metadataRow(title) {
-      TextField("", text: text).accessibilityLabel(title)
-    }
-  }
-
   private func loadBook() {
     guard !hasLoaded else { return }
     hasLoaded = true
     defer { sourceBaseline = draftRecord() }
     isShowingMetadataSearch = startWithSearch
     guard let book else { return }
-    originalLanguageCode = book.originalLanguageCode ?? ""
-    editingBaseline = BookArchive(book: book)
-    title = book.title
-    subtitle = book.subtitle ?? ""
-    originalTitle = book.originalTitle ?? ""
-    authors = ContributorListDraft(people: editingBaseline?.contributors.filter { $0.roleRaw == "author" } ?? [])
-    translators = ContributorListDraft(people: editingBaseline?.contributors.filter { $0.roleRaw == "translator" } ?? [])
-    isbn = book.isbn13 ?? book.isbn10 ?? ""
-    publisher = book.publisher ?? ""
-    publicationDate = book.publicationDate ?? ""
-    edition = book.edition ?? ""
-    pageCount = book.pageCount
-    languageCode = book.languageCode ?? ""
-    metadataSourceName = book.metadataSourceName
-    metadataSourceURL = book.metadataSourceURL
-    metadataRetrievedAt = book.metadataRetrievedAt
-    metadataFieldSourcesJSON = book.metadataFieldSourcesJSON
+    let record = BookArchive(book: book)
+    editingBaseline = record
+    form.fill(from: record)
   }
 
   private func draftRecord() -> BookArchive {
     // Organization and notes are not edited in this form; retain their exact
     // baseline values, including tag names containing punctuation.
-    var record = editingBaseline ?? BookArchive(book: Book(title: title))
+    var record = form.writing(to: sourceBaseline ?? editingBaseline ?? BookArchive(book: Book(title: form.title)))
     if book == nil, let collection = storedCollections.first(where: { $0.id == initialCollectionID && !$0.isSmart }) {
       record.collections = [collection.name]
     }
     record.id = book?.id ?? draftID
-    record.title = title
-    record.bookTypeRaw = bookType?.rawValue
-    record.originalLanguageCode = originalLanguageCode.nilIfBlank
-    record.subtitle = subtitle.nilIfBlank
-    record.originalTitle = originalTitle.nilIfBlank
-    record.publisher = publisher.nilIfBlank
-    record.publicationDate = publicationDate.nilIfBlank
-    record.edition = edition.nilIfBlank
-    record.pageCount = pageCount
-    record.languageCode = languageCode.nilIfBlank
-    record.isbn10 = ISBN.normalized(isbn).flatMap { $0.count == 10 ? $0 : nil }
-    record.isbn13 = ISBN.normalized(isbn).flatMap { $0.count == 13 ? $0 : nil }
-    record.contributors.removeAll { ["author", "translator"].contains($0.roleRaw) }
-    record.contributors += authors.contributors(role: "author")
-    record.contributors += translators.contributors(role: "translator")
-    record.metadataSourceName = metadataSourceName
-    record.metadataSourceURL = metadataSourceURL
-    record.metadataRetrievedAt = metadataRetrievedAt
-    record.metadataFieldSourcesJSON = metadataFieldSourcesJSON
     if let baseline = sourceBaseline {
       record = BookRecordMerge.markingManualChanges(record, comparedTo: baseline)
     }
@@ -236,39 +136,18 @@ struct BookEditorView: View {
     let fields = incoming.suppliedMetadataFields
     guard !fields.isEmpty else { return }
     let record = BookRecordMerge.applyingMetadata(incoming, to: draftRecord(), fields: fields)
-    for field in fields {
-      switch field {
-      case .bookType: bookType = record.bookType
-      case .originalLanguage: originalLanguageCode = record.originalLanguageCode ?? ""
-      case .title: title = record.title
-      case .subtitle: subtitle = record.subtitle ?? ""
-      case .originalTitle: originalTitle = record.originalTitle ?? ""
-      case .authors: authors = ContributorListDraft(people: record.contributors.filter { $0.roleRaw == "author" })
-      case .translators: translators = ContributorListDraft(people: record.contributors.filter { $0.roleRaw == "translator" })
-      case .publisher: publisher = record.publisher ?? ""
-      case .publicationDate: publicationDate = record.publicationDate ?? ""
-      case .edition: edition = record.edition ?? ""
-      case .isbn: isbn = record.isbn13 ?? record.isbn10 ?? ""
-      case .pageCount: pageCount = record.pageCount
-      case .language: languageCode = record.languageCode ?? ""
-      case .description: break
-      }
-    }
-    metadataSourceName = record.metadataSourceName
-    metadataSourceURL = record.metadataSourceURL
-    metadataRetrievedAt = record.metadataRetrievedAt
-    metadataFieldSourcesJSON = record.metadataFieldSourcesJSON
+    form.fill(from: record, fields: fields)
     sourceBaseline = record
   }
 
   private func attemptSave() {
     NSApp.keyWindow?.makeFirstResponder(nil)
-    do { try authors.validate(); try translators.validate() }
+    do { try form.validate() }
     catch { errorMessage = error.localizedDescription; return }
-    let authorNames = authors.names
+    let authorNames = form.authors.names
     if let match = DuplicateDetector.firstMatch(
-      title: title,
-      isbn: isbn,
+      title: form.title,
+      isbn: form.isbn,
       authorNames: authorNames,
       excluding: book?.id,
       in: allBooks
@@ -282,7 +161,7 @@ struct BookEditorView: View {
 
   private func save() {
     do {
-      try authors.validate(); try translators.validate()
+      try form.validate()
       let record = draftRecord()
       try LibraryCommands(context: modelContext, undoManager: undoManager)
         .save(record, expected: editingBaseline, sourceLinks: sourceLinks)
@@ -290,11 +169,4 @@ struct BookEditorView: View {
     } catch { errorMessage = error.localizedDescription }
   }
 
-}
-
-extension String {
-  fileprivate var nilIfBlank: String? {
-    let value = trimmingCharacters(in: .whitespacesAndNewlines)
-    return value.isEmpty ? nil : value
-  }
 }

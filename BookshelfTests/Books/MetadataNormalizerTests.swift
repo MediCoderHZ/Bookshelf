@@ -4,6 +4,19 @@ import SwiftData
 @testable import Bookshelf
 
 final class MetadataNormalizerTests: XCTestCase {
+  func testPublicationMonthFormatsAndPartialDates() {
+    for text in ["2026-06", "2026-6", "2026-6-1", "2026/06/30", "2026.6", "2026年6月",
+                 "２０２６年６月１日", "2026-06-01T23:59:59-08:00", "June 2026", "Jun 1, 2026", "1 Jun. 2026"] {
+      XCTAssertEqual(PublicationDate.yearMonth(text), "2026-06", text)
+    }
+    for text in ["2026", "2026年"] { XCTAssertEqual(PublicationDate.yearMonth(text), "2026") }
+    for text in ["约 2026 年", "2026-13", "2025-2026", "2026-06 至 2026-08"] {
+      XCTAssertEqual(PublicationDate.yearMonth(text), text)
+    }
+    XCTAssertNil(PublicationDate.yearMonth("  "))
+    XCTAssertNil(PublicationDate.yearMonth(nil))
+  }
+
   @MainActor
   func testBackupRoundTripAndRepeatedImportPreserveRelationships() async throws {
     let source = try ModelContainer(for: Book.self, LibraryNote.self, BookCollection.self,

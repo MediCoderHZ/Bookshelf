@@ -101,7 +101,7 @@ struct WebMetadataImportView: View {
                 row(L10n.tr("作者"), result.authors.joined(separator: "、"))
                 row(L10n.tr("译者"), result.translators.joined(separator: "、"))
                 row(L10n.tr("出版社"), result.publisher)
-                row(L10n.tr("出版日期"), result.publicationDate)
+                row(L10n.tr("出版日期"), PublicationDate.yearMonth(result.publicationDate))
                 row("ISBN", result.preferredISBN)
                 row(L10n.tr("页数"), result.pageCount.map(String.init))
               }

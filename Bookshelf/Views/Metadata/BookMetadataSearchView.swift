@@ -3,14 +3,16 @@ import SwiftUI
 struct BookMetadataSearchView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(TranslatorStore.self) private var translators
-  let onSelect: (BookMetadataSearchResult) -> Void
+  let bookType: BookType?
+  let onSelect: (BookArchive) -> Void
 
   @State private var query: String
   @State private var sourceID = "all"
   @State private var batches: [MetadataSearchBatch] = []
   @State private var submittedQuery: BookMetadataQuery?
   @State private var selected: MetadataSearchHit?
-  @State private var preview: BookMetadataSearchResult?
+  @State private var drafts: [String: MetadataSearchDraft] = [:]
+  @State private var validationError: String?
   @State private var detailError: String?
   @State private var isSearching = false
   @State private var isResolving = false
@@ -19,12 +21,15 @@ struct BookMetadataSearchView: View {
   @State private var generation = UUID()
   @State private var selectionID = UUID()
 
-  init(initialQuery: String, onSelect: @escaping (BookMetadataSearchResult) -> Void) {
+  init(initialQuery: String, bookType: BookType?, onSelect: @escaping (BookArchive) -> Void) {
+    self.bookType = bookType
     self.onSelect = onSelect
     _query = State(initialValue: initialQuery)
   }
 
   private var service: MetadataSearchService { MetadataSearchService(catalog: translators.catalog) }
+
+  private var selectedDraft: MetadataSearchDraft? { selected.flatMap { drafts[$0.id] } }
 
   var body: some View {
     NavigationStack {
@@ -69,8 +74,8 @@ struct BookMetadataSearchView: View {
           Button(L10n.tr("取消")) { reset(); dismiss() }
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button(L10n.tr("填入元信息"), action: apply)
-            .disabled(preview == nil || isResolving).keyboardShortcut(.defaultAction)
+          Button(L10n.tr("确认"), action: apply)
+            .disabled(selectedDraft == nil || isResolving).keyboardShortcut(.defaultAction)
         }
       }
     }
@@ -82,6 +87,13 @@ struct BookMetadataSearchView: View {
       if sourceID != "all" && !service.sources.contains(where: { $0.id == sourceID }) { sourceID = "all" }
     }
     .onDisappear { reset() }
+    .alert(L10n.tr("书籍信息"), isPresented: Binding(get: { validationError != nil }, set: {
+      if !$0 { validationError = nil }
+    })) {
+      Button(L10n.tr("好"), role: .cancel) {}
+    } message: {
+      Text(validationError ?? "")
+    }
   }
 
   private var resultList: some View {
@@ -135,37 +147,27 @@ struct BookMetadataSearchView: View {
         Text(L10n.tr("正在读取图书详情…"))
         Button(L10n.tr("停止读取")) { cancelSelection() }
       }
-    } else if let book = preview {
+    } else if let selected, let draft = selectedDraft {
+      @Bindable var draft = draft
+      let book = draft.source
       ScrollView {
         VStack(alignment: .leading, spacing: 14) {
-          VStack(alignment: .leading, spacing: 5) {
-            Text(book.title).font(.title2.bold()).textSelection(.enabled)
-            if let url = book.sourceURL {
-              Link(destination: url) {
-                HStack(spacing: 4) {
-                  Text(MetadataFieldOrigin.displayName(for: book.sourceName))
-                  Image(systemName: "arrow.up.right").accessibilityHidden(true)
-                }
-              }.font(.callout).help(L10n.tr("查看来源网页"))
-            } else {
-              Text(MetadataFieldOrigin.displayName(for: book.sourceName)).font(.callout).foregroundStyle(.secondary)
-            }
+          if let url = book.sourceURL {
+            Link(destination: url) {
+              HStack(spacing: 4) {
+                Text(MetadataFieldOrigin.displayName(for: book.sourceName))
+                Image(systemName: "arrow.up.right").accessibilityHidden(true)
+              }
+            }.font(.callout).help(L10n.tr("查看来源网页"))
+          } else {
+            Text(MetadataFieldOrigin.displayName(for: book.sourceName)).font(.callout).foregroundStyle(.secondary)
           }
           if let warning = MetadataSearchService.isbnNotice(query: submittedQuery, book: book) {
             Label(warning, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
           }
-          Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 10) {
-            row(L10n.tr("作者"), book.authors.joined(separator: "、"))
-            row(L10n.tr("译者"), book.translators.joined(separator: "、"))
-            row(L10n.tr("出版社"), book.publisher)
-            row(L10n.tr("出版日期"), book.publicationDate)
-            row("ISBN", book.preferredISBN)
-            row(L10n.tr("页数"), book.pageCount.map(String.init))
-            row(L10n.tr("语言"), book.languageCode)
-            row(L10n.tr("原书名"), book.originalTitle)
-          }
+          BookMetadataFormFields(draft: $draft.form, additionalFields: draft.suppliedFields)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
-      }
+      }.id(selected.id)
     } else if let detailError {
       VStack(spacing: 12) {
         ContentUnavailableView(L10n.tr("暂时无法读取详情"), systemImage: "wifi.exclamationmark", description: Text(detailError))
@@ -174,12 +176,6 @@ struct BookMetadataSearchView: View {
       }
     } else {
       ContentUnavailableView(L10n.tr("选择一本书"), systemImage: "book.pages")
-    }
-  }
-
-  @ViewBuilder private func row(_ label: String, _ value: String?) -> some View {
-    if let value, !value.isEmpty {
-      GridRow { Text(label).foregroundStyle(.secondary); Text(value).textSelection(.enabled) }
     }
   }
 
@@ -205,10 +201,13 @@ struct BookMetadataSearchView: View {
   }
 
   private func select(_ hit: MetadataSearchHit) {
+    if selected?.id == hit.id, selectedDraft != nil || isResolving { return }
+    NSApp.keyWindow?.makeFirstResponder(nil)
     cancelSelection()
     selected = hit
-    preview = nil
+    validationError = nil
     detailError = nil
+    guard drafts[hit.id] == nil else { return }
     isResolving = true
     let request = selectionID
     let service = service
@@ -217,7 +216,7 @@ struct BookMetadataSearchView: View {
       do {
         let book = try await service.resolve(hit)
         guard !Task.isCancelled, selectionID == request else { return }
-        preview = book
+        drafts[hit.id] = MetadataSearchDraft(source: book, bookType: bookType)
       } catch {
         if !Task.isCancelled, selectionID == request { detailError = error.localizedDescription }
       }
@@ -225,10 +224,15 @@ struct BookMetadataSearchView: View {
   }
 
   private func apply() {
-    guard let preview, let selected, !isResolving else { return }
+    guard let draft = selectedDraft, let selected, !isResolving else { return }
     guard translators.isEnabled(selected.source.id) else { reset(); return }
-    onSelect(preview)
-    dismiss()
+    guard NSApp.keyWindow?.makeFirstResponder(nil) != false else { return }
+    do {
+      onSelect(try draft.confirmed())
+      dismiss()
+    } catch {
+      validationError = error.localizedDescription
+    }
   }
 
   private func cancelSelection() {
@@ -244,7 +248,8 @@ struct BookMetadataSearchView: View {
     isSearching = false
     batches = []
     selected = nil
-    preview = nil
+    drafts.removeAll()
+    validationError = nil
     detailError = nil
     submittedQuery = nil
   }

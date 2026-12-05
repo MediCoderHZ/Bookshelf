@@ -63,7 +63,7 @@ final class LibraryTableColumnTests: XCTestCase {
     let row = LibraryItemRow(id: .book(book.id), book: book, note: nil)
     XCTAssertEqual(LibraryTableColumn.bookType.text(for: row), "中文译本")
     XCTAssertEqual(LibraryTableColumn.publicationYear.text(for: row), "2025")
-    XCTAssertEqual(LibraryTableColumn.publicationDate.text(for: row), "2025-03-07")
+    XCTAssertEqual(LibraryTableColumn.publicationDate.text(for: row), "2025-03")
     XCTAssertEqual(LibraryTableColumn.isbn.text(for: row), "9780306406157")
     book.bookTypeRaw = nil; book.isbn13 = nil; book.publicationDate = "未知"
     XCTAssertEqual(LibraryTableColumn.bookType.text(for: row), "")

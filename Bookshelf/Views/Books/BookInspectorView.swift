@@ -468,8 +468,7 @@ struct BookInspectorView: View {
   }
 
   private var informationFields: [BookField] {
-    [.title, .subtitle, .originalTitle, .originalLanguage, .authors, .translators, .publisher, .publicationDate,
-      .isbn, .edition, .pageCount, .language].filter(showsMetadataField)
+    BookMetadataLayout.informationFields.filter(showsMetadataField)
   }
   private func showsMetadataField(_ field: BookField) -> Bool {
     let allowed = BookMetadataLayout.allows(field, type: book.bookType)

@@ -147,7 +147,7 @@ struct BookSearchRule: Codable, Equatable, Identifiable {
       .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
   }
   static func publicationYear(_ value: String?) -> Int? {
-    guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), value.count >= 4,
+    guard let value = PublicationDate.yearMonth(value), value.count >= 4,
       value.prefix(4).allSatisfy({ $0.isASCII && $0.isNumber }),
       value.count == 4 || !value.dropFirst(4).first!.isNumber,
       let year = Int(value.prefix(4)), year > 0 else { return nil }

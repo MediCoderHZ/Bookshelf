@@ -308,7 +308,7 @@ enum LibraryTextSearch {
 
   private static func metadataFields(_ book: Book) -> [String] {
     titleCreatorYearFields(book) + [book.bookType?.title, book.isbn10, book.isbn13,
-      book.publisher, book.publicationDate, book.edition, book.pageCount.map { String($0) },
+      book.publisher, book.publicationDate, PublicationDate.yearMonth(book.publicationDate), book.edition, book.pageCount.map { String($0) },
       book.languageCode, book.originalLanguageCode, book.bookDescription].compactMap { $0 }
       + book.seriesMemberships.compactMap(\.series?.name) + book.tagLinks.compactMap(\.tag?.name)
   }

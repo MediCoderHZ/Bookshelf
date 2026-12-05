@@ -194,6 +194,46 @@ final class LibraryReviewTests: XCTestCase {
     XCTAssertNil(sources["cover"])
   }
 
+  func testEditingSearchResultKeepsFieldOriginsISBNPairAndSourceLink() throws {
+    var result = BookMetadataSearchResult(id: "edition", title: "Book", subtitle: nil, authors: ["A, B"],
+      publisher: "Publisher", publicationDate: nil, isbn10: "0306406152", isbn13: "9780306406157",
+      pageCount: 250, languageCode: nil, sourceName: "Catalog")
+    result.sourceURL = URL(string: "https://example.org/book")
+    let draft = MetadataSearchDraft(source: result, bookType: .chineseOriginal)
+    let other = MetadataSearchDraft(source: result, bookType: .chineseOriginal)
+    draft.form.title = "Edited"
+    draft.form.edition = "Second"
+    draft.form.publisher = ""
+    draft.form.pageCount = "２５１"
+
+    let edited = try draft.confirmed()
+    XCTAssertEqual(edited.title, "Edited")
+    XCTAssertEqual(edited.edition, "Second")
+    XCTAssertEqual(edited.pageCount, 251)
+    XCTAssertEqual(edited.contributors.map(\.name), ["A, B"])
+    XCTAssertEqual(edited.isbn10, result.isbn10)
+    XCTAssertEqual(edited.isbn13, result.isbn13)
+    XCTAssertEqual(edited.metadataSourceLink?.url, result.sourceURL)
+    XCTAssertFalse(edited.suppliedMetadataFields.contains(.publisher))
+    XCTAssertFalse(edited.suppliedMetadataFields.contains(.bookType))
+    XCTAssertEqual(BookRecordMerge.origins(edited)["title"]?.name, "手动编辑")
+    XCTAssertEqual(BookRecordMerge.origins(edited)["authors"]?.name, "Catalog")
+    XCTAssertEqual(try other.confirmed().title, result.title)
+
+    draft.form.bookType = .chineseTranslation
+    draft.form.originalLanguageCode = "fr"
+    XCTAssertEqual(try draft.confirmed().bookType, .chineseTranslation)
+    XCTAssertEqual(try draft.confirmed().originalLanguageCode, "fr")
+    draft.form.isbn = "invalid"
+    XCTAssertThrowsError(try draft.confirmed())
+    draft.form.isbn = ""
+    draft.form.pageCount = "zero"
+    XCTAssertThrowsError(try draft.confirmed())
+    draft.form.pageCount = ""
+    draft.form.title = " "
+    XCTAssertThrowsError(try draft.confirmed())
+  }
+
   func testSearchFillsSuppliedFieldsAndPreservesBlankOrMissingValues() {
     var current = BookArchive(book: book("Same title"))
     current.publisher = "Current publisher"

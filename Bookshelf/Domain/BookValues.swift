@@ -24,6 +24,11 @@ enum BookType: String, Codable, CaseIterable, Identifiable {
 
 /// Type changes affect presentation only; all stored contributors and original-work fields survive.
 enum BookMetadataLayout {
+  static let informationFields: [BookField] = [
+    .title, .subtitle, .originalTitle, .originalLanguage, .authors, .translators,
+    .publisher, .publicationDate, .isbn, .edition, .pageCount, .language
+  ]
+
   static func allows(_ field: BookField, type: BookType?) -> Bool {
     if field == .originalTitle || field == .originalLanguage { return type == .chineseTranslation }
     if field == .translators { return type == nil || type?.isTranslation == true }
@@ -53,6 +58,45 @@ enum ContributorRole: String, Codable, CaseIterable {
   }
 }
 
+/// Catalogs can supply just a year, a month, or a complete date. Only reduce
+/// precision when the year and month can be identified unambiguously.
+enum PublicationDate {
+  private static let locale = Locale(identifier: "en_US_POSIX")
+  private static let formats: [NSRegularExpression] = [
+    #"(?<year>[0-9]{4})\s*[-/.]\s*(?<month>[0-9]{1,2})(?:\s*[-/.]\s*[0-9]{1,2}(?:T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?)?"#,
+    #"(?<year>[0-9]{4})\s*年\s*(?<month>[0-9]{1,2})\s*月(?:\s*[0-9]{1,2}\s*[日号])?"#,
+    #"(?<month>[A-Za-z]+)\.?(?:\s+[0-9]{1,2})?,?\s+(?<year>[0-9]{4})"#,
+    #"[0-9]{1,2}\s+(?<month>[A-Za-z]+)\.?,?\s+(?<year>[0-9]{4})"#
+  ].map { try! NSRegularExpression(pattern: #"\A"# + $0 + #"\z"#) }
+
+  private static let monthNumbers: [String: Int] = {
+    let months = ["January", "February", "March", "April", "May", "June", "July", "August",
+      "September", "October", "November", "December"]
+    var names = ["sept": 9]
+    for (index, month) in months.enumerated() {
+      names[month.lowercased()] = index + 1
+      names[month.prefix(3).lowercased()] = index + 1
+    }
+    return names
+  }()
+
+  static func yearMonth(_ raw: String?) -> String? {
+    guard let text = raw?.nilIfBlank else { return nil }
+    let input = text.folding(options: .widthInsensitive, locale: locale)
+    if let year = input.wholeMatch(of: /([0-9]{4})年?/) { return String(year.1) }
+    let range = NSRange(input.startIndex..., in: input)
+    for format in formats {
+      guard let match = format.firstMatch(in: input, range: range),
+            let year = Range(match.range(withName: "year"), in: input),
+            let month = Range(match.range(withName: "month"), in: input) else { continue }
+      let token = input[month]
+      guard let number = Int(token) ?? monthNumbers[token.lowercased()], (1...12).contains(number) else { break }
+      return "\(input[year])-\(number < 10 ? "0" : "")\(number)"
+    }
+    return text
+  }
+}
+
 enum ISBN {
   /// A checked edition key shared by lookup, import and duplicate detection.
   static func identity(_ value: String?) -> String? {
@@ -72,6 +116,14 @@ enum ISBN {
       $0 + $1.element * ($1.offset.isMultiple(of: 2) ? 1 : 3)
     }
     return prefix + String((10 - sum % 10) % 10)
+  }
+
+  static func validatedInput(_ text: String) -> String? {
+    let number = text.folding(options: .widthInsensitive, locale: .current).uppercased()
+      .filter { !$0.isWhitespace && !"-‐‑–—".contains($0) }
+    guard number.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "X") }),
+          identity(number) != nil else { return nil }
+    return number
   }
 
   static func normalized(_ value: String?) -> String? {
@@ -127,5 +179,12 @@ enum TagSuggestions {
       let order = lhs.name.localizedStandardCompare(rhs.name)
       return order == .orderedSame ? lhs.name < rhs.name : order == .orderedAscending
     }
+  }
+}
+
+extension String {
+  var nilIfBlank: String? {
+    let value = trimmingCharacters(in: .whitespacesAndNewlines)
+    return value.isEmpty ? nil : value
   }
 }

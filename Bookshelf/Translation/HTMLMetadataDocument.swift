@@ -94,11 +94,3 @@ final class HTMLMetadataDocument {
     value.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
   }
 }
-
-
-private extension String {
-  var nilIfBlank: String? {
-    let value = trimmingCharacters(in: .whitespacesAndNewlines)
-    return value.isEmpty ? nil : value
-  }
-}

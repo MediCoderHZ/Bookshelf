@@ -970,7 +970,7 @@
 "示例出版社" = "Sample Press";
 "链接文件已添加。" = "Linked files were added. ";
 "搜索会将书名或 ISBN 发送给所选来源。" = "Searching sends the title or ISBN to the selected sources.";
-"填入元信息" = "Apply Metadata";
+"确认" = "Confirm";
 "没有已启用的搜索来源" = "No Search Sources Enabled";
 "书名或 ISBN 检索 · Google Books" = "Search by title or ISBN · Google Books";
 "API 密钥…" = "API Key…";

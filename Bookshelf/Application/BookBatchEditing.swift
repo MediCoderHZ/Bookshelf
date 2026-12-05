@@ -118,8 +118,11 @@ enum BookBatchEditing {
       var differences: [BatchFieldDifference] = []
       for field in BatchMetadataField.allCases {
         let change = draft.metadata[field] ?? BatchTextChange()
-        let before = record[keyPath: field.keyPath]
-        let after = change.applying(to: before)
+        guard change.mode != .keep else { continue }
+        let stored = record[keyPath: field.keyPath]
+        let before = field == .publicationDate ? PublicationDate.yearMonth(stored) : stored
+        let replacement = change.applying(to: before)
+        let after = field == .publicationDate ? PublicationDate.yearMonth(replacement) : replacement
         if before != after {
           result[keyPath: field.keyPath] = after
           differences.append(BatchFieldDifference(id: field.rawValue, label: field.field.label,

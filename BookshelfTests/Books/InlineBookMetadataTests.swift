@@ -49,6 +49,37 @@ final class InlineBookMetadataTests: XCTestCase {
     XCTAssertEqual(BookArchive(book: book), before); XCTAssertFalse(undo.canUndo)
   }
 
+  func testPublicationMonthInInspectorFormAndBatchWithoutRewritingUntouchedLegacyDates() throws {
+    let (context, book, _, _) = try fixture()
+    book.publicationDate = "2026-6-12"
+    try context.save()
+    let baseline = BookArchive(book: book)
+    XCTAssertEqual(value(.publicationDate, book).text, "2026-06")
+    XCTAssertEqual(book.publicationSortText, "2026-06")
+
+    var form = BookMetadataFormDraft()
+    form.fill(from: baseline)
+    XCTAssertEqual(form.publicationDate, "2026-06")
+    form.title = "Edited title"
+    XCTAssertEqual(form.writing(to: baseline).publicationDate, baseline.publicationDate)
+    form.publicationDate = "2025年9月10日"
+    XCTAssertEqual(form.writing(to: baseline).publicationDate, "2025-09")
+
+    var batch = BookBatchEditDraft()
+    batch.metadata[.publicationDate] = BatchTextChange(mode: .replace, value: "June 2026")
+    XCTAssertTrue(try BookBatchEditing.prepare([baseline], draft: batch).changedItems.isEmpty)
+    batch.metadata[.publicationDate] = BatchTextChange(mode: .replace, value: "2027/1/14")
+    let change = try XCTUnwrap(BookBatchEditing.prepare([baseline], draft: batch).changedItems.first)
+    XCTAssertEqual(change.differences.first?.oldValue, "2026-06")
+    XCTAssertEqual(change.differences.first?.newValue, "2027-01")
+    XCTAssertEqual(change.after.publicationDate, "2027-01")
+
+    try edit(.publicationDate, "2024-8-18", book: book, context: context)
+    XCTAssertEqual(book.publicationDate, "2024-08")
+    try edit(.publicationDate, "2025", book: book, context: context)
+    XCTAssertEqual(book.publicationDate, "2025")
+  }
+
   func testAllTextFieldsCanBeEditedAndOptionalFieldsCleared() throws {
     let (context, book, _, _) = try fixture()
     for field in [BookField.subtitle, .originalTitle, .publisher, .publicationDate, .edition, .language, .description] {

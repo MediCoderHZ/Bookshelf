@@ -20,6 +20,7 @@
 		A49FA715269A4793BE91AC59 /* BookAttachmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC31139DCAE543A39A9B20E1 /* BookAttachmentView.swift */; };
 		CCEB96EDF0D84F6D91BCB467 /* AttachmentManagementMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4364461ADFF44B4AD9474CD /* AttachmentManagementMenu.swift */; };
 		A10000000000000000000009 /* BookEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009 /* BookEditorView.swift */; };
+		63E744BAB0AD408CAF62BECD /* BookMetadataFormFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = 017D0D560653496E9303A88F /* BookMetadataFormFields.swift */; };
 		A1000000000000000000000A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000A /* SettingsView.swift */; };
 		A1000000000000000000000B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* Assets.xcassets */; };
 		A1000000000000000000000C /* DuplicateDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000F /* DuplicateDetector.swift */; };
@@ -91,6 +92,7 @@
 		A10000000000000000000067 /* SidebarTagPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000067 /* SidebarTagPanel.swift */; };
 		266EFDBCE4257BAC615E9577 /* TrashCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7E9441F4163494700184928 /* TrashCommands.swift */; };
 		93E664F2BB49087764394E28 /* BookMetadataEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B320179E60D6EC48D043263 /* BookMetadataEditing.swift */; };
+		8B9E3DA0C97A496787E34282 /* BookMetadataFormDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C32EDEFD00AB428CB0C73708 /* BookMetadataFormDraft.swift */; };
 		CC76ECF38D6BCD8A4BFECB40 /* ContributorEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1AC624EDD530A78EB65690 /* ContributorEditing.swift */; };
 		E5663A66363666F3A5A54FDA /* ContributorNameSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8BF3ED14D9DF1F042BF6445 /* ContributorNameSuggestions.swift */; };
 		D00C070C2B74DF9E25B512BD /* PublisherSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85EE9A9C3A4D175543A95DBA /* PublisherSuggestions.swift */; };
@@ -149,6 +151,7 @@
 		CC31139DCAE543A39A9B20E1 /* BookAttachmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookAttachmentView.swift; sourceTree = "<group>"; };
 		A4364461ADFF44B4AD9474CD /* AttachmentManagementMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentManagementMenu.swift; sourceTree = "<group>"; };
 		B10000000000000000000009 /* BookEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookEditorView.swift; sourceTree = "<group>"; };
+		017D0D560653496E9303A88F /* BookMetadataFormFields.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookMetadataFormFields.swift; sourceTree = "<group>"; };
 		B1000000000000000000000A /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		B1000000000000000000000B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B1000000000000000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -224,6 +227,7 @@
 		B10000000000000000000067 /* SidebarTagPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarTagPanel.swift; sourceTree = "<group>"; };
 		F7E9441F4163494700184928 /* TrashCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrashCommands.swift; sourceTree = "<group>"; };
 		8B320179E60D6EC48D043263 /* BookMetadataEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookMetadataEditing.swift; sourceTree = "<group>"; };
+		C32EDEFD00AB428CB0C73708 /* BookMetadataFormDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookMetadataFormDraft.swift; sourceTree = "<group>"; };
 		5D1AC624EDD530A78EB65690 /* ContributorEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContributorEditing.swift; sourceTree = "<group>"; };
 		F8BF3ED14D9DF1F042BF6445 /* ContributorNameSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContributorNameSuggestions.swift; sourceTree = "<group>"; };
 		85EE9A9C3A4D175543A95DBA /* PublisherSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublisherSuggestions.swift; sourceTree = "<group>"; };
@@ -345,6 +349,7 @@
 			children = (
 				B10000000000000000000027 /* BookBatchEditView.swift */,
 				B10000000000000000000009 /* BookEditorView.swift */,
+				017D0D560653496E9303A88F /* BookMetadataFormFields.swift */,
 				B10000000000000000000008 /* BookInspectorView.swift */,
 				CC31139DCAE543A39A9B20E1 /* BookAttachmentView.swift */,
 				A4364461ADFF44B4AD9474CD /* AttachmentManagementMenu.swift */,
@@ -491,6 +496,7 @@
 				2EBEB0ADCD4C77A68ED3905D /* CollectionReordering.swift */,
 				42EB4C121AB33828547C7884 /* BookCollectionDrop.swift */,
 				8B320179E60D6EC48D043263 /* BookMetadataEditing.swift */,
+				C32EDEFD00AB428CB0C73708 /* BookMetadataFormDraft.swift */,
 				5D1AC624EDD530A78EB65690 /* ContributorEditing.swift */,
 				F8BF3ED14D9DF1F042BF6445 /* ContributorNameSuggestions.swift */,
 				85EE9A9C3A4D175543A95DBA /* PublisherSuggestions.swift */,
@@ -660,6 +666,7 @@
 				87FEC67703887BF9171FA53D /* BookMetadataDraftStore.swift in Sources */,
 				5A4D4B57B0F8A620D35808D6 /* NoteDraftRecoveryStore.swift in Sources */,
 				93E664F2BB49087764394E28 /* BookMetadataEditing.swift in Sources */,
+				8B9E3DA0C97A496787E34282 /* BookMetadataFormDraft.swift in Sources */,
 				CC76ECF38D6BCD8A4BFECB40 /* ContributorEditing.swift in Sources */,
 				E5663A66363666F3A5A54FDA /* ContributorNameSuggestions.swift in Sources */,
 				D00C070C2B74DF9E25B512BD /* PublisherSuggestions.swift in Sources */,
@@ -723,6 +730,7 @@
 				C67E83546AE648A89C925210 /* InspectorReadingPosition.swift in Sources */,
 				23D6BDCBC55C4236B2AAA120 /* NoteEditorPosition.swift in Sources */,
 				A10000000000000000000009 /* BookEditorView.swift in Sources */,
+				63E744BAB0AD408CAF62BECD /* BookMetadataFormFields.swift in Sources */,
 				A1000000000000000000000A /* SettingsView.swift in Sources */,
 				DAEF785F6A9151C8B9FC56E0 /* SettingsNavigation.swift in Sources */,
 				9867DE9FF38F44F3B7311163 /* AttachmentNamingSettings.swift in Sources */,

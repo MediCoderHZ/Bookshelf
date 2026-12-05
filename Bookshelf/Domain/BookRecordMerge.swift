@@ -25,7 +25,7 @@ enum BookField: String, CaseIterable, Identifiable {
     case .authors: record.contributors.filter { $0.roleRaw == "author" }.map(\.name).joined(separator: "、")
     case .translators: record.contributors.filter { $0.roleRaw == "translator" }.map(\.name).joined(separator: "、")
     case .publisher: record.publisher ?? ""
-    case .publicationDate: record.publicationDate ?? ""
+    case .publicationDate: PublicationDate.yearMonth(record.publicationDate) ?? ""
     case .isbn: record.isbn13 ?? record.isbn10 ?? ""
     case .edition: record.edition ?? ""
     case .pageCount: record.pageCount.map(String.init) ?? ""
@@ -216,7 +216,7 @@ extension BookArchive {
     subtitle = metadata.subtitle
     originalTitle = metadata.originalTitle
     publisher = metadata.publisher
-    publicationDate = metadata.publicationDate
+    publicationDate = PublicationDate.yearMonth(metadata.publicationDate)
     isbn10 = metadata.isbn10
     isbn13 = metadata.isbn13
     pageCount = metadata.pageCount

@@ -102,7 +102,7 @@ struct BookMetadataCommands {
     case .subtitle: changed.subtitle = optional
     case .originalTitle: changed.originalTitle = optional
     case .publisher: changed.publisher = optional
-    case .publicationDate: changed.publicationDate = optional
+    case .publicationDate: changed.publicationDate = PublicationDate.yearMonth(optional)
     case .edition: changed.edition = optional
     case .language: changed.languageCode = optional
     case .description: changed.bookDescription = optional
@@ -119,10 +119,7 @@ struct BookMetadataCommands {
     case .isbn:
       if value.isEmpty { changed.isbn10 = nil; changed.isbn13 = nil }
       else {
-        let normalized = value.folding(options: .widthInsensitive, locale: .current).uppercased()
-          .filter { !$0.isWhitespace && !"-‐‑–—".contains($0) }
-        guard normalized.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "X") }), ISBN.identity(normalized) != nil
-        else { throw BookMetadataEditError.invalidISBN }
+        guard let normalized = ISBN.validatedInput(value) else { throw BookMetadataEditError.invalidISBN }
         // Formatting-only edits retain an existing valid ISBN pair.
         if normalized != current.isbn10 && normalized != current.isbn13 {
           changed.isbn10 = normalized.count == 10 ? normalized : nil
@@ -201,8 +198,12 @@ final class BookMetadataEditingSession {
     let recovered = store.load()
     for snapshot in recovered.drafts {
       guard let field = BookField(rawValue: snapshot.fieldRaw) else { continue }
+      var baseline = snapshot.baseline
+      if field == .publicationDate, case .text(let date) = baseline {
+        baseline = .text(PublicationDate.yearMonth(date))
+      }
       let draft = BookMetadataDraft(bookID: snapshot.bookID, bookTitle: snapshot.bookTitle,
-        field: field, baseline: snapshot.baseline, text: snapshot.text)
+        field: field, baseline: baseline, text: snapshot.text)
       if field == .authors || field == .translators { draft.contributorRows = snapshot.contributorRows }
       draft.errorMessage = L10n.tr("已恢复未保存的输入，请核对后继续编辑或重试保存。")
       drafts[draft.id] = draft
