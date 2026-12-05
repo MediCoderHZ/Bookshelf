@@ -7,7 +7,7 @@ struct LibraryCommands {
   let context: ModelContext
   let undoManager: UndoManager?
 
-  func save(_ draft: BookArchive, expected: BookArchive?) throws {
+  func save(_ draft: BookArchive, expected: BookArchive?, sourceLinks: [MetadataSourceLink] = []) throws {
     var record = draft
     record.title = record.title.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !record.title.isEmpty, record.deletedAt == nil else { throw LibraryOperationError.invalidSelection }
@@ -16,8 +16,12 @@ struct LibraryCommands {
     }
     record.updatedAt = Date()
     record.contributors.sort { ($0.roleRaw, $0.displayOrder, $0.name) < ($1.roleRaw, $1.displayOrder, $1.name) }
-    try commit(expected == nil ? L10n.tr("添加书籍") : L10n.tr("编辑书籍"), records: [record],
-      expected: expected.map { [$0.id: $0] } ?? [:])
+    try commit(expected == nil ? L10n.tr("添加书籍") : L10n.tr("编辑书籍"), ids: [record.id],
+      expected: expected.map { [$0.id: $0] } ?? [:]) {
+      try BookAttachmentStore.withSourceLinks(sourceLinks, for: record, context: context) { book in
+        try LibraryRepository.apply([book], into: context)
+      }
+    }
   }
 
   func update(_ books: [Book], name: String = L10n.tr("整理书籍"), change: (inout BookArchive) -> Void) throws {
@@ -33,7 +37,9 @@ struct LibraryCommands {
     }
     guard !records.isEmpty else { return }
     let ids = Set(records.map(\.id))
-    try commit(name, records: records, expected: before.filter { ids.contains($0.key) })
+    try commit(name, ids: ids, expected: before.filter { ids.contains($0.key) }) {
+      try LibraryRepository.apply(records, into: context)
+    }
   }
 
   func setMembership(_ books: [Book], collection: BookCollection, included: Bool) throws {
@@ -62,14 +68,15 @@ struct LibraryCommands {
     var record = expected; record.notes = text.isEmpty ? nil : text
     guard record != expected else { return }
     record.updatedAt = Date()
-    try commit(L10n.tr("编辑笔记"), records: [record], expected: [expected.id: expected])
+    try commit(L10n.tr("编辑笔记"), ids: [record.id], expected: [expected.id: expected]) {
+      try LibraryRepository.apply([record], into: context)
+    }
   }
 
-  private func commit(_ name: String, records: [BookArchive], expected: [UUID: BookArchive]) throws {
-    let ids = Set(records.map(\.id))
+  private func commit(_ name: String, ids: Set<UUID>, expected: [UUID: BookArchive], write: () throws -> Void) throws {
     let actual = try LibraryRepository.snapshots(in: context, ids: ids)
     guard actual == expected else { throw LibraryOperationError.changedSincePreview }
-    try LibraryRepository.apply(records, into: context)
+    try write()
     LibraryServices.forContext(context).history.register(name, before: expected,
       after: try LibraryRepository.snapshots(in: context, ids: ids), context: context, undoManager: undoManager)
   }

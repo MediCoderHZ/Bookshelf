@@ -309,6 +309,8 @@
 "应用到 {0} 本书" = "Apply to {0} Books";
 "应用前不会改动书库。完成后可撤销本次导入。备份中的回收站状态会保留。" = "The library stays unchanged until you apply. Import can be undone. Trash status from the backup is preserved.";
 "应用所选字段" = "Apply Selected Fields";
+"保存书目时将附上来源网页" = "The source page will be attached when you save the book.";
+"仅添加网页链接" = "Add Link Only";
 "应用没有删除或重建你的书库。请先退出并重新打开应用；如果问题持续，请联系支持并提供以下错误信息。" = "Your library has not been deleted or recreated. Quit and reopen the app. If the problem persists, contact support with the error below.";
 "应用默认每小时在本机保存书籍、笔记和书库关联数据的备份，保留最近 30 份定时与手动备份。升级前备份单独保留最近 10 份。备份包含回收站和可用的恢复草稿，不会上传，也未单独加密。你可以在设置中调整频率、保留份数或关闭定期备份；升级保护始终保留。删除书库条目不会立即从已有历史备份中移除它。" = "By default, the app backs up books, notes, and library relationships locally every hour, keeping the latest 30 scheduled and manual backups. The latest 10 pre-upgrade backups are retained separately. Backups include trash and available recovery drafts; they are not uploaded or separately encrypted. Settings lets you change the frequency and retention or disable scheduled backups; update protection remains enabled. Deleting a library item does not immediately remove it from existing historical backups.";
 "开发者不运营接收书库数据的服务器，应用不内置广告或行为分析 SDK。本地书库、个人备注、标签和阅读记录不会自动上传。在线检索涉及的第三方数据处理见下文。" = "The developer does not operate a server that receives your library data. The app contains no advertising or behavioral analytics SDKs. Your local library, personal remarks, tags, and reading records are not automatically uploaded. Third-party processing during online searches is described below.";

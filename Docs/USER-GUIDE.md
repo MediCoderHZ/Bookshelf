@@ -69,6 +69,9 @@
 - 文件菜单「按书名或 ISBN 添加…」或 Shift-Command-I 打开书名 / ISBN 检索；Option-Command-I 显示或隐藏详情面板。
 
 搜索入口默认查询全部已启用来源，也可选择单站。各来源独立加载并显示失败原因；点选候选后读取具体版本的详情。ISBN 缺失或与查询不符会提示核对，ISBN-10 与对应 ISBN-13 视为同一号码。设置里停用豆瓣、Goodreads、Open Library 或 Google Books 后，该来源停止参与搜索。Google Books 遇到配额限制时，可以在「元信息解析器」窗口点击 Google Books 旁的「API 密钥…」，填写已启用 Books API 的密钥再搜索。
+
+在「核对元信息」中应用所选字段，或点击「仅添加网页链接」，然后保存书目。展开书目，双击网页附件即可打开该来源的书籍详情页。可以依次确认多个来源，同一书目下的相同网址只保存一次。
+
 - 在当前文件夹内点击工具栏「＋」并选择书籍类型，新书保存时自动加入该文件夹。添加／编辑表单不再显示「文件夹、标签与备注」区块；编辑已有书籍保留原有标签、全部文件夹归属和个人备注。
 
 参考：[Zotero 基础界面](https://www.zotero.org/support/quick_start_guide)、[文件夹与标签](https://www.zotero.org/support/collections_and_tags)。

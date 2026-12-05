@@ -474,6 +474,26 @@ struct BookAttachmentStore {
 }
 
 extension BookAttachmentStore {
+  @MainActor static func withSourceLinks(_ links: [MetadataSourceLink], for book: BookArchive, context: ModelContext,
+    commit: (BookArchive) throws -> Void) throws {
+    guard !links.isEmpty else { return try commit(book) }
+    let store = try Self(context: context)
+    let existing = book.attachmentIDs ?? []
+    var addresses = Set(existing.compactMap { (try? store.link($0))?.webURL })
+    var created: [UUID] = []
+    do {
+      for link in links where addresses.insert(link.url.absoluteString).inserted {
+        created.append(try store.addWebLink(address: link.url.absoluteString, title: link.title))
+      }
+      var record = book
+      if !created.isEmpty { record.attachmentIDs = existing + created }
+      try commit(record)
+    } catch {
+      for id in created { try? store.remove(id) }
+      throw error
+    }
+  }
+
   @MainActor static func commitImport(_ records: [BookArchive], files: [PortableAttachment], context: ModelContext,
     commit: ([BookArchive]) throws -> Void) throws {
     let ids = Set(records.flatMap { $0.attachmentIDs ?? [] })

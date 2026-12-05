@@ -37,6 +37,7 @@ struct BookEditorView: View {
   @State private var metadataFieldSourcesJSON: String?
   @State private var pendingMetadata: MetadataUpdateProposal?
   @State private var metadataProposal: MetadataUpdateProposal?
+  @State private var sourceLinks: [MetadataSourceLink] = []
   @State private var draftID = UUID()
   @State private var sourceBaseline: BookArchive?
   @State private var editingBaseline: BookArchive?
@@ -255,6 +256,10 @@ struct BookEditorView: View {
   }
 
   private func applyMetadata(_ proposal: MetadataUpdateProposal, fields: Set<BookField>) {
+    if let link = proposal.sourceLink, !sourceLinks.contains(where: { $0.url == link.url }) {
+      sourceLinks.append(link)
+    }
+    guard !fields.isEmpty else { return }
     let record = BookRecordMerge.applyingMetadata(proposal.incoming, to: proposal.current, fields: fields)
     for field in fields {
       switch field {
@@ -305,7 +310,8 @@ struct BookEditorView: View {
     do {
       try authors.validate(); try translators.validate()
       let record = draftRecord()
-      try LibraryCommands(context: modelContext, undoManager: undoManager).save(record, expected: editingBaseline)
+      try LibraryCommands(context: modelContext, undoManager: undoManager)
+        .save(record, expected: editingBaseline, sourceLinks: sourceLinks)
       dismiss()
     } catch { errorMessage = error.localizedDescription }
   }

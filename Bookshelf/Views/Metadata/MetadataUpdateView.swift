@@ -36,6 +36,11 @@ struct MetadataUpdateView: View {
           }
           Text(L10n.tr("来源：\(source)")).lineLimit(1).layoutPriority(1)
         }.foregroundStyle(.secondary)
+        if let link = proposal.sourceLink {
+          Link(destination: link.url) {
+            Label(L10n.tr("保存书目时将附上来源网页"), systemImage: "link")
+          }.font(.callout).help(link.url.absoluteString)
+        }
       }
       .padding(.horizontal, 22).padding(.top, 18)
 
@@ -101,15 +106,15 @@ struct MetadataUpdateView: View {
           Text(L10n.tr("已选 \(selected.count) 项")).font(.callout).foregroundStyle(.secondary)
         }
         Spacer()
-        if proposal.changedFields.isEmpty && selected.isEmpty {
+        if proposal.changedFields.isEmpty && selected.isEmpty && proposal.sourceLink == nil {
           Button(L10n.tr("完成")) { dismiss() }.keyboardShortcut(.defaultAction)
         } else {
           Button(L10n.tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
-          Button(L10n.tr("应用所选字段")) {
+          Button(selected.isEmpty && proposal.sourceLink != nil ? L10n.tr("仅添加网页链接") : L10n.tr("应用所选字段")) {
             do { try onApply(selected); dismiss() }
             catch { applyError = error.localizedDescription }
           }.keyboardShortcut(.defaultAction)
-            .disabled(selected.isEmpty || (versionChanged && !versionConfirmed))
+            .disabled((selected.isEmpty && proposal.sourceLink == nil) || (versionChanged && !versionConfirmed))
         }
       }.padding(.horizontal, 22).padding(.vertical, 12)
     }

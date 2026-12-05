@@ -2,6 +2,11 @@ import Foundation
 import Observation
 import SwiftData
 
+struct MetadataSourceLink {
+  let url: URL
+  let title: String
+}
+
 struct MetadataUpdateProposal: Identifiable {
   let id = UUID()
   let current: BookArchive
@@ -9,6 +14,12 @@ struct MetadataUpdateProposal: Identifiable {
   private(set) var suppliedFields: [BookField] = []
   private(set) var changedFields: [BookField] = []
   private(set) var defaultSelection: Set<BookField> = []
+
+  var sourceLink: MetadataSourceLink? {
+    guard let address = incoming.metadataSourceURL, let url = BookAttachmentStore.webURL(address) else { return nil }
+    let source = incoming.metadataSourceName.map(MetadataFieldOrigin.displayName(for:)) ?? url.host() ?? ""
+    return MetadataSourceLink(url: url, title: [source, incoming.title].filter { !$0.isEmpty }.joined(separator: " · "))
+  }
 
   init(current: BookArchive, incoming: BookArchive) {
     self.current = current

@@ -314,6 +314,65 @@ final class BookAttachmentTests: XCTestCase {
     XCTAssertThrowsError(try store.item(id))
   }
 
+  func testSavingMetadataAttachesEachConfirmedPageOncePerBook() throws {
+    let db = try database(in: directory()), context = db.mainContext
+    let save = LibraryCommands(context: context, undoManager: nil)
+    let store = try BookAttachmentStore(context: context)
+    let draft = BookArchive(book: Book(title: "Edition"))
+    var result = draft
+    result.metadataSourceName = "Open Library"
+    result.metadataSourceURL = "https://openlibrary.org/books/OL123M"
+    let review = MetadataUpdateProposal(current: draft, incoming: result)
+    XCTAssertTrue(review.changedFields.isEmpty)
+    let first = try XCTUnwrap(review.sourceLink)
+    try save.save(draft, expected: nil, sourceLinks: [first, first])
+    let book = try XCTUnwrap(context.fetch(FetchDescriptor<Book>()).first)
+    let firstID = try XCTUnwrap(book.attachmentIDs?.first)
+    XCTAssertEqual(book.attachmentIDs, [firstID])
+    XCTAssertEqual(try store.item(firstID), AttachmentItem(id: firstID, name: "Open Library · Edition", kind: .web(first.url)))
+
+    let manual = "https://example.org/reader"
+    try BookAttachmentCommands(book: book, context: context).addWebLink(address: manual, title: "My link")
+    let before = BookArchive(book: book)
+    let manualID = try XCTUnwrap(before.attachmentIDs?.last)
+    let other = MetadataSourceLink(url: try XCTUnwrap(URL(string: "https://books.google.com/books?id=vol2")), title: "Google Books · Edition")
+    let renamed = MetadataSourceLink(url: try XCTUnwrap(URL(string: manual)), title: "Suggested title")
+    try save.save(before, expected: before, sourceLinks: [first, renamed, other, other])
+    let ids = try XCTUnwrap(book.attachmentIDs)
+    XCTAssertEqual(Array(ids.prefix(2)), [firstID, manualID])
+    XCTAssertEqual(try ids.map { try store.item($0).name }, [first.title, "My link", other.title])
+    XCTAssertEqual(try store.portable(ids[2]).webURL, other.url.absoluteString)
+    XCTAssertThrowsError(try save.save(before, expected: before, sourceLinks: [other]))
+    XCTAssertEqual(book.attachmentIDs, ids)
+
+    let second = BookArchive(book: Book(title: "Another record"))
+    try save.save(second, expected: nil, sourceLinks: [first])
+    let secondBook = try XCTUnwrap(context.fetch(FetchDescriptor<Book>()).first { $0.id == second.id })
+    let secondID = try XCTUnwrap(secondBook.attachmentIDs?.first)
+    XCTAssertNotEqual(secondID, firstID)
+    XCTAssertEqual(try store.item(secondID).kind, .web(first.url))
+  }
+
+  func testFailedMetadataSaveDiscardsOnlyNewLinks() throws {
+    let db = try database(in: directory()), context = db.mainContext
+    let book = Book(title: "Book")
+    context.insert(book)
+    let store = try BookAttachmentStore(context: context)
+    let existing = try XCTUnwrap(URL(string: "https://example.org/existing"))
+    try BookAttachmentCommands(book: book, context: context).addWebLink(address: existing.absoluteString, title: "Original")
+    let baseline = BookArchive(book: book)
+    let id = try XCTUnwrap(book.attachmentIDs?.first)
+    let newPage = try XCTUnwrap(URL(string: "https://example.org/book"))
+    let links = [MetadataSourceLink(url: existing, title: "Other name"), MetadataSourceLink(url: newPage, title: "New")]
+    XCTAssertThrowsError(try BookAttachmentStore.withSourceLinks(links, for: baseline, context: context) { staged in
+      XCTAssertEqual(staged.attachmentIDs?.count, 2)
+      throw CocoaError(.fileWriteUnknown)
+    })
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.root.path), [id.uuidString])
+    XCTAssertEqual(BookArchive(book: book), baseline)
+    XCTAssertEqual(try store.item(id).name, "Original")
+  }
+
   func testInvalidAndConflictingWebLinks() throws {
     let db = try database(in: directory()), ctx = db.mainContext, book = Book(title: "Links")
     ctx.insert(book); try ctx.save()

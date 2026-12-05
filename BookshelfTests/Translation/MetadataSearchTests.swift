@@ -31,6 +31,8 @@ final class MetadataSearchTests: XCTestCase {
       XCTAssertEqual(result.pageCount, 210)
       let current = BookArchive(book: Book(title: result.title))
       let proposal = MetadataUpdateProposal(current: current, incoming: BookArchive(metadata: result))
+      XCTAssertEqual(proposal.sourceLink?.url, result.sourceURL)
+      XCTAssertEqual(proposal.sourceLink?.title, "Google Books · Example Edition")
       XCTAssertTrue(proposal.defaultSelection.contains(.publicationDate))
       XCTAssertEqual(BookRecordMerge.applyingMetadata(proposal.incoming, to: current, fields: [.publicationDate]).publicationDate, "2019-05")
     }
@@ -118,6 +120,21 @@ final class MetadataSearchTests: XCTestCase {
     XCTAssertEqual(book.isbn10, "0743273567")
     XCTAssertEqual(book.isbn13, "9780743273565")
     XCTAssertEqual(book.sourceName, "Open Library")
+    XCTAssertEqual(book.sourceURL?.absoluteString, "https://openlibrary.org/isbn/9780743273565")
+  }
+
+  func testOpenLibraryLinksPointToTheReturnedWorkOrEdition() throws {
+    let titles = """
+      {"docs":[{"title":"A","key":"/works/OL12W"},{"title":"B","key":"OL34W"},
+      {"title":"C","key":"/search"},{"title":"D","key":"https://other.example/works/OL56W"},{"title":"E"}]}
+      """
+    let hits = try JSONBookMetadataProvider.decode(Data(titles.utf8), query: .title("Book"), script: .openLibrary)
+    XCTAssertEqual(hits.map { $0.sourceURL?.absoluteString }, [
+      "https://openlibrary.org/works/OL12W", "https://openlibrary.org/works/OL34W", nil, nil, nil
+    ])
+    let isbn = #"{"ISBN:9780743273565":{"title":"Edition","url":"https://openlibrary.org/books/OL123M/Edition"}}"#
+    let editions = try JSONBookMetadataProvider.decode(Data(isbn.utf8), query: .isbn("9780743273565"), script: .openLibrary)
+    XCTAssertEqual(editions.first?.sourceURL?.absoluteString, "https://openlibrary.org/books/OL123M")
   }
 
   func testDoubanSearchUnwrapsOnlyBookLinksAndDeduplicates() throws {
