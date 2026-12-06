@@ -425,20 +425,33 @@ struct BookInspectorView: View {
   private var tagDetails: some View {
     VStack(alignment: .leading, spacing: display.inspectorRowSpacing) {
       ForEach(assignedTags) { tag in
-        HStack {
-          Text(tag.name).textSelection(.enabled)
-          Spacer()
+        HStack(alignment: .top, spacing: 8) {
+          Image(systemName: "tag")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Color(nsColor: .systemBlue))
+            .frame(width: 16, height: display.inspectorRowHeight)
+            .accessibilityHidden(true)
+          Text(tag.name)
+            .font(.system(size: display.fontSize - 1))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: display.inspectorRowHeight, alignment: .leading)
+            .textSelection(.enabled)
           if !isReadOnly {
+            let removeLabel = L10n.tr("移除标签 \(tag.name)")
             Button {
               do { try commands.setTag(tag.name, included: false, book: book) }
               catch { errorMessage = error.localizedDescription }
-            } label: { Image(systemName: "minus.circle") }
-              .buttonStyle(.plain).foregroundStyle(.secondary).help(L10n.tr("移除标签 \(tag.name)"))
+            } label: {
+              Image(systemName: "minus.circle").font(.system(size: 13))
+                .frame(width: display.inspectorHeaderControlWidth, height: display.inspectorRowHeight)
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(.secondary)
+              .accessibilityLabel(removeLabel).help(removeLabel)
           }
-        }.frame(minHeight: display.inspectorRowHeight, alignment: .top)
+        }
       }
       if !isReadOnly && showsTagInput { tagInput }
-    }
+    }.padding(.leading, 16)
   }
 
   private var assignedTags: [Tag] { book.tagLinks.compactMap(\.tag).sorted { $0.name < $1.name } }
