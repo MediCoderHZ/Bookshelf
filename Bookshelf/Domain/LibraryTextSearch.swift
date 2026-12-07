@@ -224,8 +224,7 @@ struct LibrarySearchTerms {
   /// Only numeric ISBN input is normalized; digits inside ordinary search
   /// terms must never cause the surrounding text to be silently discarded.
   static func isbnNumber(_ value: String) -> String? {
-    let number = value.folding(options: .widthInsensitive, locale: .current).uppercased()
-      .filter { !$0.isWhitespace && !"-‐‑‒–—−".contains($0) }
+    let number = ISBN.stripped(value)
     guard !number.isEmpty, number.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "X") }) else { return nil }
     return number
   }

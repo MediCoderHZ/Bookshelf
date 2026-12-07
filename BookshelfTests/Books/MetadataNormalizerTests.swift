@@ -205,6 +205,11 @@ final class MetadataNormalizerTests: XCTestCase {
     XCTAssertEqual(ISBN.normalized("978-7-5726-0554-3"), "9787572605543")
     XCTAssertEqual(ISBN.normalized("0-306-40615-X"), "030640615X")
     XCTAssertNil(ISBN.normalized("  "))
+    let minus = "978\u{2212}0\u{2212}7432\u{2212}7356\u{2212}5"
+    XCTAssertEqual(ISBN.validatedInput(minus), "9780743273565")
+    XCTAssertEqual(LibrarySearchTerms.isbnNumber(minus), "9780743273565")
+    XCTAssertNil(ISBN.identity("0743273568"))
+    XCTAssertEqual(ISBN.identity("0743273567"), "9780743273565")
   }
 
   func testContributorParsing() {

@@ -112,7 +112,14 @@ enum PublicationDate {
 }
 
 enum ISBN {
-  /// A checked edition key shared by lookup, import and duplicate detection.
+  static let separators = "-‐‑‒–—−"
+
+  static func stripped(_ value: String) -> String {
+    value.folding(options: .widthInsensitive, locale: .current).uppercased()
+      .filter { !$0.isWhitespace && !separators.contains($0) }
+  }
+
+  /// A checked edition key.
   static func identity(_ value: String?) -> String? {
     guard let value = normalized(value), value.allSatisfy({ $0.isASCII }) else { return nil }
     let digits = value.compactMap(\.wholeNumberValue)
@@ -133,8 +140,7 @@ enum ISBN {
   }
 
   static func validatedInput(_ text: String) -> String? {
-    let number = text.folding(options: .widthInsensitive, locale: .current).uppercased()
-      .filter { !$0.isWhitespace && !"-‐‑–—".contains($0) }
+    let number = stripped(text)
     guard number.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "X") }),
           identity(number) != nil else { return nil }
     return number

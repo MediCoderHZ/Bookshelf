@@ -52,22 +52,11 @@ struct MetadataSearchService: Sendable {
   // ISBN-10/13 equivalents compare equal; a missing ISBN stays explicitly unverified.
   static func isbnNotice(query: BookMetadataQuery?, book: BookMetadataSearchResult) -> String? {
     guard case .isbn(let requested) = query else { return nil }
-    let returned = [book.isbn10, book.isbn13].compactMap { $0 }.compactMap(comparisonISBN)
+    let returned = [book.isbn10, book.isbn13].compactMap { ISBN.identity($0) }
     guard !returned.isEmpty else { return L10n.tr("该页面未提供 ISBN，无法确认与查询号码一致，请核对版本。") }
-    guard let wanted = comparisonISBN(requested), returned.contains(wanted) else {
+    guard let wanted = ISBN.identity(requested), returned.contains(wanted) else {
       return L10n.tr("此版本的 ISBN 与查询号码不同，请核对后再填入。")
     }
     return nil
-  }
-
-  private static func comparisonISBN(_ value: String) -> String? {
-    guard let isbn = ISBN.normalized(value) else { return nil }
-    if isbn.count == 13 { return isbn }
-    guard isbn.count == 10 else { return nil }
-    let prefix = "978" + isbn.prefix(9)
-    let digits = prefix.compactMap(\.wholeNumberValue)
-    guard digits.count == 12 else { return nil }
-    let sum = digits.enumerated().reduce(0) { $0 + $1.element * ($1.offset.isMultiple(of: 2) ? 1 : 3) }
-    return prefix + String((10 - sum % 10) % 10)
   }
 }
