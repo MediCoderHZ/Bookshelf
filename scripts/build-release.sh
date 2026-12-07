@@ -2,6 +2,7 @@
 set -euo pipefail
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project_root"
+python3 scripts/check-numbered-copies.py
 python3 scripts/check-restated-comments.py
 python3 scripts/check-architecture.py
 source "$project_root/scripts/lib/build-environment.sh"
