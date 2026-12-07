@@ -29,7 +29,6 @@ enum BookType: String, Codable, CaseIterable, Identifiable {
   }
 }
 
-/// Choose the metadata fields shown for each type.
 enum BookMetadataLayout {
   static let informationFields: [BookField] = [
     .title, .subtitle, .originalTitle, .originalLanguage, .authors, .translators,

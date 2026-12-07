@@ -104,7 +104,6 @@ struct BookMergePanel: View {
     BookRecordMerge.combine(primary: primary, others: request.records.filter { $0.id != primaryID }, choices: choices)
   }
   private var fields: [BookField] {
-    // Empty in every record means there is no value to compare or choose.
     BookField.allCases.filter { !fieldCandidates($0).isEmpty }
   }
 

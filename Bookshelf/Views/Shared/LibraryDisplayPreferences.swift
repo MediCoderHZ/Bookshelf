@@ -12,7 +12,6 @@ struct LibraryDisplayMetrics: Equatable {
   var fontSize: CGFloat = 13
   var font: Font { .system(size: fontSize) }
   var caption: Font { .system(size: max(11, fontSize - 2)) }
-  // Keep primary icons at the requested size, independently of text scaling.
   var iconSize: CGFloat { 16 }
   var iconSlotSize: CGFloat { 22 }
   var toolbarControlSize: CGFloat { max(28, iconSlotSize) }

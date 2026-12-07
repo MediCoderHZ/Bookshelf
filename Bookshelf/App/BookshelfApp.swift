@@ -272,7 +272,6 @@ private struct LibraryUndoCommands: Commands {
     }
   }
   private func perform(redo: Bool) {
-    // Keep native text editing undo separate when a text field/editor owns keyboard focus.
     let target: UndoManager?
     if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable {
       target = editor.undoManager

@@ -360,7 +360,6 @@ final class RichNoteTextView: NSTextView {
       guard let regex = try? NSRegularExpression(pattern: pattern),
         let match = regex.firstMatch(in: prefix, range: NSRange(location: 0, length: (prefix as NSString).length)) else { continue }
       let range = NSRange(location: line.location + match.range.location, length: match.range.length)
-      // Do not reinterpret literal delimiters inside an already formatted code span.
       if textStorage?.attribute(.noteInlineCode, at: range.location, effectiveRange: nil) as? Bool == true { return }
       let markdown = (string as NSString).substring(with: range)
       let replacement = RichNoteCodec.inline(markdown, block: current)
