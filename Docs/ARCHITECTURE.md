@@ -69,11 +69,7 @@ Resources/Translators 内的 JavaScript 文件是出厂版本。打开数据库�
 
 ## 开发约束与验证
 
-- Views 可以读取 SwiftData 的查询投影，写入必须调用应用命令；不直接 save/insert/delete/rollback。
-- Domain、Application、Persistence、Translation 不导入 SwiftUI；Translation 不导入 SwiftData。
-- 事务在 Repository；JSON 编解码在 BackupService；FileDocument 留在 Views。
 - 源码仍编译为同一个原生应用目标，目录边界由脚本检查，并非已拆成独立二进制包。
-- `python3 scripts/check-architecture.py` 检查上述关键边界与 Xcode 源文件覆盖，Release 脚本自动运行。
-- `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --scratch-path work/SwiftPMBuild` 运行回归。新增测试覆盖通知提交时序/失败无事件、书库隔离、过期表单和笔记、命令撤销、文件夹关系保留、快速查询、四类能力、停用与自定义格式派发。
+- `bash scripts/verify-project.sh` 运行架构检查与回归测试。Release 构建同样运行 `scripts/check-architecture.py`。
 
 封面资源实体及存储组件已删除，数据库推断迁移移除 `coverFileName`、`CoverAsset` 和关系；保留其他实体的标识与内容。`defaultLayout` 偏好随升级清理，列表为唯一布局。元信息模型、协议和网络层均不再包含图片。旧 JSON 规则在解码前忽略 `coverHosts` 和 `coverURL`，再次导出不再包含这些字段。历史独立图片文件不主动删除，也不再读取或写入。
