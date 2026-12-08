@@ -258,6 +258,7 @@ final class MetadataSearchTests: XCTestCase {
 
   func testISBNMismatchAndMissingFieldsAreNotSilentlyAcceptedAsMatches() {
     XCTAssertNil(MetadataSearchService.isbnNotice(query: .isbn("0743273567"), book: Self.book()))
+    XCTAssertNotNil(MetadataSearchService.isbnNotice(query: .isbn("0743273568"), book: Self.book()))
     XCTAssertNotNil(MetadataSearchService.isbnNotice(query: .isbn("9787544270878"), book: Self.book()))
     let missing = BookMetadataSearchResult(id: "missing", title: "Missing", subtitle: nil, authors: [],
       publisher: nil, publicationDate: nil, isbn10: nil, isbn13: nil, pageCount: nil, languageCode: nil, sourceName: "Test")
