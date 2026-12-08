@@ -14,7 +14,6 @@ struct DroppedAttachmentFile: Transferable {
   }
 }
 
-// A book has one native row drop target for both Finder files and library notes.
 enum LibraryBookDrop: Transferable {
   case file(DroppedAttachmentFile)
   case notes(NoteDragBatch)

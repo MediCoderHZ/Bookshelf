@@ -210,7 +210,6 @@ struct LibrarySearchTerms {
     finishTerm()
     if preserveISBN, tokens.allSatisfy({ if case .term(_, false) = $0 { return true }; return false }),
       let number = Self.isbnNumber(trimmed), ISBN.identity(number) != nil {
-      // Keep the existing whole-ISBN shortcut, without swallowing exclusions.
       tokens = [.term(trimmed, excluded: false)]
     }
     values = tokens.compactMap { if case .term(let value, false) = $0 { return value }; return nil }
