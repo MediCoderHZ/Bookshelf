@@ -14,3 +14,4 @@
 | 已经删掉的、只复述下一行代码的注释不能再出现 | `scripts/check-restated-comments.py`，由 `scripts/verify-project.sh` 和 `scripts/build-release.sh` 调用 |
 | 不要在 `Archive/` 以外提交 Finder 编号副本（文件名形如 `File 2.swift`） | `scripts/check-numbered-copies.py`，由 `scripts/verify-project.sh` 和 `scripts/build-release.sh` 调用 |
 | ISBN 是否为同一版本只由 `ISBN.identity` 判断，分隔符只写在 `ISBN.separators` | `scripts/check-isbn-owner.py`，由 `scripts/verify-project.sh` 和 `scripts/build-release.sh` 调用 |
+| 视图经 Application 命令写库；App 与 Views 以外不导入 SwiftUI；Translation 不导入 SwiftData；新的应用 Swift 文件进入 Xcode Sources；视图使用窗口的 UndoManager | `scripts/check-architecture.py` |

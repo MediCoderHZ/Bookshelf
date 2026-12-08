@@ -47,7 +47,7 @@ Views/
 └── Shared/         显示偏好、工作区状态、建议输入与面板宽度
 ```
 
-界面写入继续通过应用命令完成。Domain、Application、Persistence、Translation 不导入 SwiftUI；Translation 不访问 SwiftData。具体边界见[架构说明](ARCHITECTURE.md)。
+目录边界见[架构说明](ARCHITECTURE.md)。
 
 ## 测试与样本
 
